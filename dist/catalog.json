@@ -1,0 +1,280 @@
+[
+  {
+    "id": "product",
+    "title": "Video bán hàng",
+    "headline": "Sản phẩm thành câu chuyện.",
+    "group": "video",
+    "icon": "shopping-bag",
+    "description": "Tạo video giới thiệu sản phẩm, thẻ giá và lời kêu gọi hành động.",
+    "fields": [
+      "Tên sản phẩm",
+      "Giá hiển thị",
+      "Điểm nổi bật",
+      "Link affiliate"
+    ],
+    "engine": "slideshow"
+  },
+  {
+    "id": "batch",
+    "title": "Video hàng loạt",
+    "headline": "Một ý tưởng. Nhiều khả năng.",
+    "group": "video",
+    "icon": "layers",
+    "description": "Mỗi dòng là một dự án riêng; theo dõi toàn bộ trong hàng đợi.",
+    "fields": [
+      "Danh sách ý tưởng"
+    ],
+    "engine": "batch"
+  },
+  {
+    "id": "muse",
+    "title": "Muse Studio",
+    "headline": "Từ ảnh sản phẩm đến video AI.",
+    "group": "video",
+    "icon": "music",
+    "description": "Tạo video từ prompt và ảnh qua Muse adapter, theo dõi tác vụ và tự tải kết quả.",
+    "fields": [
+      "Tên video",
+      "Ý tưởng hình ảnh"
+    ],
+    "engine": "external"
+  },
+  {
+    "id": "workflow",
+    "title": "Workflow",
+    "headline": "Thiết kế cách bạn sáng tạo.",
+    "group": "video",
+    "icon": "workflow",
+    "description": "Sắp xếp các cảnh, chỉnh lời dẫn và xuất workflow JSON.",
+    "fields": [
+      "Tên workflow",
+      "Ý tưởng"
+    ],
+    "engine": "slideshow"
+  },
+  {
+    "id": "images",
+    "title": "Ảnh AI",
+    "headline": "Biến trí tưởng tượng thành hình ảnh.",
+    "group": "creative",
+    "icon": "image",
+    "description": "Viết prompt, chọn phong cách và tạo ảnh bằng Gemini khi có cấu hình.",
+    "fields": [
+      "Tên bộ ảnh",
+      "Mô tả hình ảnh"
+    ],
+    "engine": "image"
+  },
+  {
+    "id": "characters",
+    "title": "Nhân vật",
+    "headline": "Một diện mạo. Xuyên suốt câu chuyện.",
+    "group": "creative",
+    "icon": "users",
+    "description": "Lưu hồ sơ, ảnh tham chiếu và đặc điểm nhận diện của nhân vật.",
+    "fields": [
+      "Tên nhân vật",
+      "Ngoại hình",
+      "Tính cách",
+      "Giọng nói"
+    ],
+    "engine": "profile"
+  },
+  {
+    "id": "dharma",
+    "title": "Phật pháp & Đạo lý",
+    "headline": "Nội dung chậm. Giá trị sâu.",
+    "group": "video",
+    "icon": "sun",
+    "description": "Biên soạn nội dung suy ngẫm, dùng ảnh và âm thanh của bạn để dựng video.",
+    "fields": [
+      "Tên bài chia sẻ",
+      "Nội dung"
+    ],
+    "engine": "slideshow"
+  },
+  {
+    "id": "podcast",
+    "title": "Podcast",
+    "headline": "Câu chuyện bắt đầu từ giọng nói.",
+    "group": "audio",
+    "icon": "mic",
+    "description": "Tạo video sóng âm từ bản thu và xuất MP4 theo tỉ lệ bạn chọn.",
+    "fields": [
+      "Tên tập",
+      "Nội dung mô tả"
+    ],
+    "engine": "waveform"
+  },
+  {
+    "id": "audio-lab",
+    "title": "Audio Lab & Phụ đề",
+    "headline": "Cho âm thanh rõ nét hơn.",
+    "group": "audio",
+    "icon": "sliders",
+    "description": "Chuẩn hóa âm lượng, giảm nhiễu cơ bản và xuất WAV. Lưu phụ đề SRT đã nhập.",
+    "fields": [
+      "Tên bản thu",
+      "Phụ đề SRT"
+    ],
+    "engine": "audio"
+  },
+  {
+    "id": "translate",
+    "title": "Dịch video",
+    "headline": "Dịch video sang tiếng Việt",
+    "group": "audio",
+    "icon": "book",
+    "description": "Dịch lời thoại tiếng Trung, Anh, Hàn hoặc Nhật. Xuất MP4 kèm phụ đề và giọng Việt tùy chọn.",
+    "fields": [
+      "Tên video"
+    ],
+    "engine": "translate"
+  },
+  {
+    "id": "dubbing",
+    "title": "Lồng tiếng video",
+    "headline": "Một câu chuyện. Một giọng nói mới.",
+    "group": "audio",
+    "icon": "headphones",
+    "description": "Thay âm thanh video bằng bản lồng tiếng đã tải lên.",
+    "fields": [
+      "Tên video",
+      "Lời thoại"
+    ],
+    "engine": "dub"
+  },
+  {
+    "id": "studio",
+    "title": "Phòng thu giọng đọc",
+    "headline": "Viết thành lời. Nghe thành tiếng.",
+    "group": "audio",
+    "icon": "radio",
+    "description": "Soạn lời thoại, nghe thử bằng trình duyệt hoặc xuất TTS bằng Edge trên máy.",
+    "fields": [
+      "Tên bản đọc",
+      "Lời thoại"
+    ],
+    "engine": "tts"
+  },
+  {
+    "id": "autopilot",
+    "title": "Xưởng tự động",
+    "headline": "Lên kế hoạch cho cả chuỗi nội dung.",
+    "group": "automation",
+    "icon": "zap",
+    "description": "Tách danh sách ý tưởng thành dự án; dựng lần lượt từ hàng đợi.",
+    "fields": [
+      "Tên chiến dịch",
+      "Danh sách ý tưởng"
+    ],
+    "engine": "batch"
+  },
+  {
+    "id": "ai",
+    "title": "Tin tức → Video",
+    "headline": "Từ thông tin đến câu chuyện.",
+    "group": "video",
+    "icon": "newspaper",
+    "description": "Dán nội dung nguồn, lưu liên kết và biên tập thành các cảnh video.",
+    "fields": [
+      "Tên bản tin",
+      "Nội dung nguồn",
+      "Link nguồn"
+    ],
+    "engine": "slideshow"
+  },
+  {
+    "id": "projects",
+    "title": "Truyện → Video",
+    "headline": "Mang câu chuyện lên màn hình.",
+    "group": "video",
+    "icon": "book",
+    "description": "Nhập nội dung truyện, chia thành cảnh và dựng video có lời dẫn.",
+    "fields": [
+      "Tên truyện",
+      "Nội dung truyện"
+    ],
+    "engine": "slideshow"
+  },
+  {
+    "id": "clip",
+    "title": "Cắt video",
+    "headline": "Giữ lại khoảnh khắc đáng xem.",
+    "group": "video",
+    "icon": "scissors",
+    "description": "Cắt chính xác một đoạn video từ thời gian bắt đầu và kết thúc.",
+    "fields": [
+      "Tên clip",
+      "Bắt đầu (giây)",
+      "Kết thúc (giây)"
+    ],
+    "engine": "trim"
+  },
+  {
+    "id": "editor",
+    "title": "Trình dựng video",
+    "headline": "Từng cảnh, theo cách của bạn.",
+    "group": "video",
+    "icon": "film",
+    "description": "Biên tập storyboard, thay đổi thứ tự và thời lượng của từng cảnh.",
+    "fields": [
+      "Tên dự án",
+      "Nội dung"
+    ],
+    "engine": "slideshow"
+  },
+  {
+    "id": "flow",
+    "title": "Flow · Kịch bản",
+    "headline": "Từ ý tưởng đến từng cảnh quay.",
+    "group": "creative",
+    "icon": "pen",
+    "description": "Viết dàn ý, tạo kịch bản theo mẫu hoặc dùng Gemini, chỉnh và xuất JSON.",
+    "fields": [
+      "Tên kịch bản",
+      "Ý tưởng"
+    ],
+    "engine": "slideshow"
+  },
+  {
+    "id": "lipsync",
+    "title": "Lip Sync",
+    "headline": "Chuẩn bị lời và hình đồng bộ.",
+    "group": "creative",
+    "icon": "smile",
+    "description": "Lưu chân dung, lời thoại và cấu hình dự án lip sync. Cần bổ sung adapter tạo video.",
+    "fields": [
+      "Tên dự án",
+      "Lời thoại"
+    ],
+    "engine": "external"
+  },
+  {
+    "id": "video-style",
+    "title": "Phong cách video",
+    "headline": "Dấu ấn riêng trên mỗi khung hình.",
+    "group": "creative",
+    "icon": "palette",
+    "description": "Lưu màu nhấn, tỉ lệ và phong cách chữ cho dự án mới.",
+    "fields": [
+      "Tên phong cách",
+      "Mô tả"
+    ],
+    "engine": "style"
+  },
+  {
+    "id": "channels",
+    "title": "Kênh & Lịch đăng",
+    "headline": "Một nơi để lên kế hoạch.",
+    "group": "automation",
+    "icon": "calendar",
+    "description": "Lưu kênh, chủ đề và lịch đăng thủ công; xuất lịch ICS.",
+    "fields": [
+      "Tên kênh",
+      "Chủ đề",
+      "URL kênh"
+    ],
+    "engine": "channel"
+  }
+]

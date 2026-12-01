@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "craftbyte Studio · Shopee Capture",
+  "version": "0.5.0",
+  "description": "Chọn ảnh sản phẩm Shopee, gửi đến craftbyte Studio trên web hoặc trên máy.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "downloads"
+  ],
+  "optional_host_permissions": [
+    "https://*.susercontent.com/*",
+    "https://cf.shopee.vn/*",
+    "http://127.0.0.1:8080/*",
+    "https://bapblu-creator-studio.workspace-914891.chatgpt.site/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "craftbyte Studio"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}

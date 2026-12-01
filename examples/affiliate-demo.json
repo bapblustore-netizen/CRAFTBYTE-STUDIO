@@ -1,0 +1,36 @@
+{
+  "format": "craftbyte-project-v1",
+  "project": {
+    "id": "42bba009-d0e7-494a-96e1-f78b00d252d4",
+    "studio": "product",
+    "title": "craftbyte — Ý tưởng thành video",
+    "fields": {
+      "Tên sản phẩm": "craftbyte — Ý tưởng thành video",
+      "Giá hiển thị": "",
+      "Điểm nổi bật": "Từ một ý tưởng, bắt đầu câu chuyện.\nSắp xếp cảnh quay theo cách của bạn.\nXuất video và sẵn sàng chia sẻ.",
+      "Link affiliate": ""
+    },
+    "ratio": "9:16",
+    "accent": "#f4c85f",
+    "brand": "CRAFTBYTE STUDIO",
+    "style": "minimal",
+    "voice": "none",
+    "scenes": [
+      {
+        "title": "Từ một ý tưởng.",
+        "text": "Bắt đầu câu chuyện của bạn bằng một điều thật đơn giản.",
+        "duration": 3
+      },
+      {
+        "title": "Đến từng khung hình.",
+        "text": "Sắp xếp nội dung. Chỉnh từng cảnh. Giữ dấu ấn của riêng bạn.",
+        "duration": 3
+      },
+      {
+        "title": "Sẵn sàng chia sẻ.",
+        "text": "Một không gian cho video, âm thanh và những ý tưởng mới.",
+        "duration": 3
+      }
+    ]
+  }
+}

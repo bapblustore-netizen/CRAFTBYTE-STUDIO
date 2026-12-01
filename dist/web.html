@@ -1,0 +1,10 @@
+<!DOCTYPE html><html lang="vi" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sản phẩm Shopee · craftbyte Studio</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/web.css"><script defer src="/web-studio.js"></script></head>
+<body><header class="web-head"><a class="brand" href="/"><b class="brand-symbol">c.</b> craftbyte Studio</a><div><span id="who"></span> <a href="/signout-with-chatgpt?return_to=%2Fweb" target="_top">Đăng xuất</a></div></header>
+<main class="web-main"><header class="web-intro"><div><a href="/">Tất cả studio</a><h1>Sản phẩm Shopee</h1><p>Chọn sản phẩm, chỉnh lời trên từng cảnh rồi xuất video xuống máy.</p></div><a class="btn" href="/craftbyte-shopee-extension.zip" download>Tải extension Shopee</a></header>
+<div class="web-layout"><section class="panel"><div class="web-row"><h2>Thư viện của tôi</h2><button class="btn small" id="refresh">Cập nhật</button></div><div id="items"></div><button id="more" class="btn small" hidden>Xem thêm</button></section>
+<section class="panel"><div id="empty"><h2>Nhập sản phẩm đầu tiên</h2><p>Mở trang sản phẩm Shopee trong cùng cửa sổ Chrome. Trong extension, chọn ảnh rồi bấm <strong>Gửi vào Studio web</strong>. Bấm Cập nhật để xem sản phẩm.</p></div>
+<div id="editor" hidden><h2 id="title"></h2><p id="price"></p><div id="images"></div><label class="field"><span>Kịch bản · mỗi dòng một cảnh</span><textarea maxlength="4000" id="script" rows="6"></textarea></label>
+<p class="help-note">Bạn có thể nhờ ChatGPT viết và lưu kịch bản qua ứng dụng craftbyte Studio. Bấm Cập nhật để lấy bản đã lưu.</p>
+<div class="buttons"><button class="btn" id="save">Lưu kịch bản</button><button class="btn primary" id="render">Dựng video</button></div>
+<p id="render-status" role="status"></p><video controls hidden id="video"></video><button class="btn primary" hidden id="download">Lưu video xuống máy</button></div></section></div>
+<p id="status" role="status"></p></main></body></html>

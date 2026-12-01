@@ -1,0 +1,35 @@
+function voiceOptions(selected, silentLabel) {
+  const voices = [
+    {value:'vi-VN-HoaiMyNeural',name:'Hoài My · Edge'},
+    {value:'vi-VN-NamMinhNeural',name:'Nam Minh · Edge'},
+    ...(health.voices || []).map(v => ({value:v.value, name:v.name+' · ElevenLabs'}))
+  ];
+  if (silentLabel) voices.unshift({value:'none',name:silentLabel});
+  if (selected?.startsWith('elevenlabs:') && !voices.some(v=>v.value === selected)) {
+    voices.push({value:selected,name:'ElevenLabs · '+selected.slice(10)+' (đã lưu)'});
+  }
+  return voices.map(v=>`<option value="${esc(v.value)}" ${selected === v.value?'selected':''}>${esc(v.name)}</option>`).join('');
+}
+function voicePicker(label, selected, silentLabel) {
+  return `<div class="field full" data-voice-picker><label class="field"><span>${esc(label)}</span>
+  <select name="voice" data-silent="${esc(silentLabel||'')}">${voiceOptions(selected,silentLabel)}</select></label>
+  <div class="buttons">${button('Nạp giọng ElevenLabs','sync-voices','small','type="button"')}
+  ${button('Nghe mẫu ElevenLabs','voice-sample','small','type="button"')}</div></div>`;
+}
+actions['sync-voices'] = async () => {
+  if (!requireLocal()) return;
+  if (!health.elevenlabs) throw new Error('Thêm ELEVENLABS_API_KEY vào .env rồi mở lại Studio. Hoài My và Nam Minh dùng được qua Edge.');
+  const data = await api('/voices/elevenlabs/sync','POST');
+  health.voices = data.voices;
+  for (const el of document.querySelectorAll('[data-voice-picker] select')) {
+    el.innerHTML = voiceOptions(el.value,el.dataset.silent);
+  }
+  toast('Đã nạp '+data.voices.length+' giọng từ ElevenLabs.');
+};
+actions['voice-sample'] = () => {
+  const id = document.querySelector('[data-voice-picker] select')?.value;
+  const sample = health.voices?.find(v=>v.value === id)?.preview;
+  if (!id?.startsWith('elevenlabs:')) throw new Error('Nạp và chọn một giọng ElevenLabs để nghe bản mẫu.');
+  if (!sample) throw new Error('Giọng này chưa có bản nghe mẫu trong thư viện.');
+  modal('Mẫu giọng ElevenLabs',`<audio controls autoplay preload="metadata" src="${esc(sample)}"></audio>`);
+};
