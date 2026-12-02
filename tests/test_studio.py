@@ -35,6 +35,17 @@ class IntegrationTests(unittest.TestCase):
    if job['status'] not in ['queued','running']:break
    time.sleep(.1)
   self.assertEqual(job['status'],'done',job.get('message'));path=server.DATA/'outputs'/id/Path(job['output']).name;self.assertTrue(path.is_file());return job,path
+ def test_linked_video_used_as_next_input(self):
+  original=self.p()
+  job,output=self.run_job(original)
+  endpoint='/api/linked-assets/jobs/'+job['id']
+  asset=self.client.post(endpoint).json()
+  self.assertEqual(self.client.post(endpoint).json()['id'],asset['id'])
+  self.assertEqual(server.asset_path(asset['id'],'video'),output)
+  child=self.p('clip',root_id=original['id'],video_id=asset['id'],fields={'Bắt đầu (giây)':'0','Kết thúc (giây)':'1'})
+  result,_=self.run_job(child)
+  self.assertEqual(result['snapshot']['root_id'],original['id'])
+  self.assertEqual(server.get('projects',original['id'])['studio'],'product')
  def test_01_all_studio_drafts_persist(self):
   for s in server.CATALOG:
    p=self.p(s);saved=self.save(p);self.assertEqual(saved['studio'],s);self.assertEqual(server.get('projects',p['id'])['title'],p['title'])

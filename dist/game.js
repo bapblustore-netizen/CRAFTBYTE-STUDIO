@@ -33,7 +33,7 @@ function gamePage(studio) {
         </div>
         <h3>Trailer gameplay</h3>
         <p class="muted">Tải clip gameplay lên Thư viện rồi mở Cắt video để chọn đoạn dùng cho trailer.</p>
-        <button class="btn" data-nav="clip">Mở Cắt video</button>
+        <button class="btn" data-action="game-trailer">Mở Cắt video</button>
       </aside>
     </div>`;
 }

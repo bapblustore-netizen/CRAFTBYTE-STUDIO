@@ -51,9 +51,9 @@ actions['start-translation'] = async () => {
   const fields = {language:language.value, source_mode:source_mode.value, translator:translator.value};
   prefs.translation = {...fields,voice:voice.value};
   persist();
-  const sameSource = draft?.studio === 'translate' && draft.video_id === source.id;
+  const sameSource = draft?.studio === 'translate' && (draft.video_id === source.id || draft.root_id);
   const project = {...(sameSource ? draft : makeDraft('translate')), title:source.name.slice(0,150),
-    fields, voice:voice.value, video_id:source.id};
+    fields:{...(sameSource ? draft.fields : {}), ...fields}, voice:voice.value, video_id:source.id};
   status.textContent = 'Đang xếp hàng dịch…';
   try {
     draft = await api('/projects','POST',project);

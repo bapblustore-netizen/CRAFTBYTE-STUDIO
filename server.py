@@ -88,6 +88,7 @@ class Scene(BaseModel):
     image_id: str = ''
 
 class Project(BaseModel):
+    root_id: uuid.UUID | None = None
     id: uuid.UUID
     studio: str
     title: str = Field(min_length=1, max_length=150)
@@ -272,7 +273,24 @@ def asset_path(id, kind):
     a = get('assets', id)
     if a['kind'] != kind:
         raise ValueError('Loại tài nguyên không phù hợp.')
+    if a.get('output_job'):
+        return DATA / 'outputs' / a['output_job'] / a['file']
     return DATA / 'assets' / a['file']
+
+
+@app.post('/api/linked-assets/{source}/{id}')
+def link_output(source: Literal['jobs', 'muse'], id: uuid.UUID):
+    job = get('jobs' if source == 'jobs' else 'muse_jobs', str(id))
+    if job['status'] != 'done' or not job.get('output'):
+        raise HTTPException(409, 'Thành phẩm chưa sẵn sàng.')
+    filename = Path(job['output']).name
+    path = DATA / 'outputs' / str(id) / filename
+    if not path.is_file():
+        raise HTTPException(404, 'Không tìm thấy tệp thành phẩm.')
+    asset_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f'craftbyte:{source}/{id}'))
+    return put('assets', dict(id=asset_id, kind='video' if source=='muse' else job['kind'],
+                              file=filename, output_job=str(id), url=job['output'],
+                              size=path.stat().st_size, name=job['title'] + path.suffix))
 
 @app.get('/api/jobs')
 def jobs():

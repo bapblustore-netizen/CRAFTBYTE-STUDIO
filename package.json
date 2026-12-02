@@ -3,7 +3,7 @@
   "version": "0.5.0",
   "private": true,
   "scripts": {
-    "check": "node --check dist/app.js && node --check dist/game.js && node --check dist/connections.js && node --check dist/campaigns.js && node --check dist/translation.js && node --check dist/voices.js && node --check extension/background.js && node --check extension/popup.js",
+    "check": "node --check dist/app.js && node --check dist/linked.js && node --check dist/game.js && node --check dist/connections.js && node --check dist/campaigns.js && node --check dist/translation.js && node --check dist/voices.js && node --check extension/background.js && node --check extension/popup.js",
     "dev": "node web/preview.mjs",
     "build": "python build.py && python web/build.py"
   }

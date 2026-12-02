@@ -21,6 +21,7 @@ function showRuns(runs){
  const box=$('#campaign-history');if(!box)return;
  box.innerHTML=runs.length?runs.map(r=>`<article class="panel"><strong>${esc(r.title||r.url)}</strong><p>${esc(campaignLabels[r.status]||r.status)} · ${esc(new Date(r.created).toLocaleString('vi-VN'))}</p>${r.message?`<p>${esc(r.message)}</p>`:''}
  ${Object.entries(r.results).map(([ch,v])=>`<div class="provider-row"><span>${esc(channelNames[ch])}</span><span>${esc(v.message||campaignLabels[v.status]||v.status)}</span></div>`).join('')}
+ ${r.project_id?`<button class="btn small" data-edit="${esc(r.project_id)}">Mở dự án</button>`:''}
  ${r.output?`<a class="btn small" href="${esc(r.output)}" download>Tải video</a>`:''}</article>`).join(''):empty('Chưa chạy quy trình','Nhập link sản phẩm để tạo video đầu tiên.');
 }
 async function loadCampaigns(){
