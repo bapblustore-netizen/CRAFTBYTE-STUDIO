@@ -7,7 +7,7 @@ base=7aca3e724f069b94cf8112984b925e63e1d3f07d
 git merge-base --is-ancestor "$base" "$release"
 patch=$(mktemp)
 trap 'rm -f "$patch"' EXIT
-git diff "$base" "$release" -- server.py dist package.json build.py > "$patch"
+git diff -U1 "$base" "$release" -- server.py dist extension package.json build.py > "$patch"
 git apply --check "$patch"
 git apply "$patch"
 restore() {
