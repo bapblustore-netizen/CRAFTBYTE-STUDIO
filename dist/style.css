@@ -18,3 +18,9 @@
 .translation-help {padding-inline-start:1.5rem;line-height:1.65}
 .translation-help li + li {margin-top:.8rem}
 .translation-help code {overflow-wrap:anywhere}
+
+.studio-guide{margin-bottom:1rem}
+.studio-guide details{border-top:1px solid var(--line);padding:.7rem 0}
+.studio-guide summary,dialog details summary{cursor:pointer}
+.studio-guide li p{margin:.2rem 0 .8rem}
+.page-heading [data-action="page-help"]{margin-top:.65rem}
