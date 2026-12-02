@@ -53,6 +53,23 @@
     "engine": "slideshow"
   },
   {
+    "id": "game",
+    "title": "Dựng game",
+    "headline": "Quy trình dựng game",
+    "group": "creative",
+    "icon": "workflow",
+    "description": "Lên thiết kế, chuẩn bị tài nguyên, theo dõi bản chơi thử và làm trailer.",
+    "fields": [
+      "Tên game",
+      "Ý tưởng và cơ chế chơi",
+      "Tài nguyên hình ảnh và âm thanh",
+      "Bản dựng và cách chạy",
+      "Kết quả chơi thử",
+      "Bản phát hành"
+    ],
+    "engine": "planning"
+  },
+  {
     "id": "images",
     "title": "Ảnh AI",
     "headline": "Biến trí tưởng tượng thành hình ảnh.",

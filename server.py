@@ -280,7 +280,7 @@ def jobs():
 
 def validate_job(p):
     engine = CATALOG[p['studio']]['engine']
-    if engine in ['profile','external','style','channel','batch']:
+    if engine in ['profile','external','style','channel','batch','planning']:
         raise ValueError('Studio này chỉ lưu hồ sơ/dự án; chưa có engine sinh media.')
     if engine == 'slideshow':
         if not p['scenes']:
