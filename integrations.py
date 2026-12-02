@@ -1,6 +1,8 @@
 """Documented provider adapters. Secrets remain in the server environment."""
+import base64
 import json
 import os
+import re
 from pathlib import Path
 from urllib.parse import quote, urlparse
 import httpx
@@ -38,6 +40,7 @@ def openai_script(prompt):
 class MuseAPI:
     """Opt-in third-party useapi.net API, NOT an official Meta endpoint."""
     base='https://api.useapi.net/v1/muse/'
+    trust_env = True
     def __init__(self):
         if os.getenv('MUSE_PROVIDER')!='useapi' or not configured('USEAPI_TOKEN'):
             raise ValueError('Chưa bật Muse adapter. Xem hướng dẫn useapi bên thứ ba trong .env.example.')
@@ -50,7 +53,9 @@ class MuseAPI:
         try: data=r.json()
         except ValueError:
             raise ProviderError('Muse adapter trả dữ liệu không hợp lệ.',uncertain=method=='POST')
-        if r.status_code>=400:
+        if not isinstance(data, dict):
+            raise ProviderError('Muse adapter trả dữ liệu không hợp lệ.',uncertain=method=='POST')
+        if not r.is_success:
             error=data.get('error',{})
             retry=error.get('retryAt') if isinstance(error,dict) else data.get('retryAt')
             # retryAt is documented as a definitive per-account video quota rejection.
@@ -73,9 +78,11 @@ class MuseAPI:
         return self.request('POST','jobs/video',json={'email':email,'prompt':prompt,'async':True,**{f'image_{i+1}':v for i,v in enumerate(refs)}})
     def poll(self,id): return self.request('GET','jobs/'+quote(id,safe=''))
     def download(self,id,path):
+        self.download_path('assets/'+quote(id,safe=''),path)
+    def download_path(self,remote_path,path):
         partial=path.with_suffix('.part')
         try:
-            with httpx.stream('GET',self.base+'assets/'+quote(id,safe=''),headers=self.headers,timeout=120,follow_redirects=False) as r:
+            with httpx.stream('GET',self.base+remote_path,headers=self.headers,timeout=120,follow_redirects=False,trust_env=self.trust_env) as r:
                 if r.status_code!=200: raise ProviderError(f'Tải video thất bại ({r.status_code}).')
                 n=0
                 with partial.open('wb') as f:
@@ -90,6 +97,54 @@ class MuseAPI:
         except httpx.HTTPError as ex:
             raise ProviderError('Mạng gián đoạn trong lúc tải video.') from ex
         finally: partial.unlink(missing_ok=True)
+
+class Muse2API(MuseAPI):
+    """Video adapter for a self-hosted muse2api on the same machine."""
+    base = 'http://127.0.0.1:18610/v1/'
+    trust_env = False
+
+    def __init__(self):
+        if os.getenv('MUSE_PROVIDER') != 'muse2api' or not configured('MUSE2API_KEY'):
+            raise ValueError('Bật MUSE_PROVIDER=muse2api và điền MUSE2API_KEY trong .env.')
+        self.headers = {'Authorization': 'Bearer ' + os.environ['MUSE2API_KEY'].strip()}
+
+    def upload(self, path, email):
+        ref = Path(path)
+        mime = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
+                '.webp': 'image/webp'}.get(ref.suffix.lower())
+        if mime is None or ref.stat().st_size > 40 * 1048576:
+            raise ProviderError('Ảnh tham chiếu phải là JPG, PNG hoặc WebP tối đa 40 MB.', 422)
+        return 'data:' + mime + ';base64,' + base64.b64encode(ref.read_bytes()).decode('ascii')
+
+    def submit(self, email, prompt, refs, ratio='9:16'):
+        data = self.request('POST', 'videos', trust_env=False, json={
+            'prompt': prompt, 'aspect_ratio': ratio, 'images': [{'url': ref} for ref in refs],
+        })
+        return {'jobid': data.get('id') or data.get('task_id')}
+
+    def poll(self, id):
+        data = self.request('GET', 'videos/' + quote(id, safe=''), trust_env=False)
+        status = data.get('status')
+        if status in {'queued', 'running', 'processing', 'pending'}:
+            return {'status': 'started'}
+        if status in {'completed', 'succeeded', 'success', 'done'}:
+            result = data.get('result') or {}
+            media_url = result.get('url') or data.get('url') or ''
+            media_path = media_url.split('?', 1)[0].split('#', 1)[0]
+            match = re.search(r'/v1/media/([A-Za-z0-9_-]+\.[A-Za-z0-9]+)$', media_path)
+            if not match:
+                raise ProviderError('muse2api không trả đường dẫn video hợp lệ.', 422)
+            return {'status': 'completed', 'result': {'assets': [
+                {'type': 'video', 'assetId': match[1]},
+            ]}}
+        if status in {'failed', 'error', 'cancelled', 'canceled'}:
+            return {'status': 'failed', 'error': {'code': 422}}
+        return {'status': status}
+
+    def download(self, id, path):
+        if not re.fullmatch(r'[A-Za-z0-9_-]+\.[A-Za-z0-9]+', id):
+            raise ProviderError('Tên tệp video muse2api không hợp lệ.', 422)
+        self.download_path('media/' + id, path)
 
 class FacebookAPI:
     def __init__(self):

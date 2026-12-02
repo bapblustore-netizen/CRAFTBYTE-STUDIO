@@ -10,8 +10,8 @@ function campaignPage(){
  <form id="campaign-profile"><label class="field"><span>Kịch bản</span><select name="script"><option value="template">Mẫu từ thông tin sản phẩm</option><option value="openai">OpenAI</option></select></label>
  <label class="field"><span>Tạo video</span><select name="engine"><option value="local">Ảnh sản phẩm + FFmpeg</option><option value="muse">Muse Studio</option></select></label>
  ${voicePicker('Giọng đọc cho FFmpeg','none','Không lồng tiếng')}
- <label class="field"><span>Tài khoản Muse ưu tiên</span><select name="muse_account"><option value="">Chọn tài khoản</option>${integrationState.accounts.map(a=>`<option value="${esc(a.id)}">${esc(a.label)}</option>`).join('')}</select></label>
- <label class="check-row"><input type="checkbox" name="rotate">Cho phép dùng tài khoản Muse kế tiếp khi hết hạn mức</label><h3>Kênh nhận</h3>${choices}
+ <label class="field" ${integrationState.muse_provider==="muse2api"?'style="display:none"':""}><span>Tài khoản Muse ưu tiên</span><select name="muse_account"><option value="">Chọn tài khoản</option>${integrationState.accounts.map(a=>`<option value="${esc(a.id)}">${esc(a.label)}</option>`).join('')}</select></label>
+ <label class="check-row" ${integrationState.muse_provider==="muse2api"?'style="display:none"':""}><input type="checkbox" name="rotate">Cho phép dùng tài khoản Muse kế tiếp khi hết hạn mức</label><h3>Kênh nhận</h3>${choices}
  <label class="field"><span>Hiển thị trên YouTube</span><select name="visibility"><option value="private">Riêng tư</option><option value="unlisted">Không công khai</option><option value="public">Công khai</option></select></label>
  ${field('ID thư mục Google Drive (để trống để dùng thư mục gốc)','','folder')}
  <p class="help-note">Điền token của từng kênh trong .env trên máy chạy Studio. TikTok gửi video vào hộp thư để bạn hoàn tất đăng. Zalo tạo bài viết có ảnh bìa và link sản phẩm.</p>

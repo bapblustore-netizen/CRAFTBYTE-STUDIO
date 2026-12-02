@@ -14,7 +14,10 @@ from urllib.parse import urlparse
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field
 from PIL import Image, ImageOps
-from integrations import MuseAPI, FacebookAPI, ProviderError
+from integrations import MuseAPI, Muse2API, FacebookAPI, ProviderError
+
+def muse_client(provider):
+    return Muse2API() if provider == 'muse2api' else MuseAPI()
 
 class MuseAccount(BaseModel):
     email: str = Field(min_length=3,max_length=254,pattern=r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
@@ -69,8 +72,11 @@ class Automation:
             except Exception:pass # No sensitive provider responses in logs; individual jobs record safe errors.
     def tick(self):
         self.s.CAMPAIGNS.tick()
+        provider = os.getenv('MUSE_PROVIDER', 'useapi')
         with self.lock:
             for j in sorted(self.s.all_rows('muse_jobs'),key=lambda x:x.get('updated',x.get('created',''))):
+                if j.get('provider', 'useapi') != provider:
+                    continue
                 if j['status'] in {'queued','waiting_quota','polling','downloading'} and (not j.get('next_at') or due(j['next_at'])):
                     self.muse_step(j)
                     break
@@ -83,8 +89,17 @@ class Automation:
     def muse_step(self,j):
         table='muse_jobs'; api=None
         try:
-            api=MuseAPI()
-            if j['status'] in {'queued','waiting_quota'}:
+            provider = j.get('provider', 'useapi')
+            api = muse_client(provider)
+            if j['status'] == 'queued' and provider == 'muse2api':
+                refs = [api.upload(self.s.asset_path(id, 'image'), '') for id in j['refs']]
+                self.save(table, j, status='submitting', message='Đang gửi tác vụ muse2api')
+                data = api.submit('', j['prompt'], refs, j['ratio'])
+                if not data.get('jobid'):
+                    raise ProviderError('muse2api không trả ID tác vụ; cần đối chiếu.', uncertain=True)
+                self.save(table, j, status='polling', provider_job_id=data['jobid'],
+                          message='Muse đang tạo video', next_at='')
+            elif j['status'] in {'queued','waiting_quota'}:
                 accounts=[a for a in self.s.all_rows('muse_accounts') if a.get('enabled',True)]
                 accounts.sort(key=lambda a:(a['id']!=j.get('account_id'),a['id']))
                 if not j['rotate']: accounts=[a for a in accounts if a['id']==j['account_id']]
@@ -173,7 +188,9 @@ class Automation:
         s=self.s
         @app.get('/api/integrations')
         def overview():
-            return {'muse_configured':os.getenv('MUSE_PROVIDER')=='useapi' and bool(os.getenv('USEAPI_TOKEN')),'facebook_configured':bool(os.getenv('FACEBOOK_PAGE_ID') and os.getenv('FACEBOOK_PAGE_ACCESS_TOKEN')),'page_id':os.getenv('FACEBOOK_PAGE_ID',''),'accounts':s.all_rows('muse_accounts'),'muse_jobs':s.all_rows('muse_jobs'),'publish_jobs':s.all_rows('publish_jobs')}
+            provider = os.getenv('MUSE_PROVIDER', '')
+            key = {'useapi': 'USEAPI_TOKEN', 'muse2api': 'MUSE2API_KEY'}.get(provider)
+            return {'muse_provider': provider if key else '', 'muse_configured': bool(key and os.getenv(key, '').strip()),'facebook_configured':bool(os.getenv('FACEBOOK_PAGE_ID') and os.getenv('FACEBOOK_PAGE_ACCESS_TOKEN')),'page_id':os.getenv('FACEBOOK_PAGE_ID',''),'accounts':s.all_rows('muse_accounts'),'muse_jobs':s.all_rows('muse_jobs'),'publish_jobs':s.all_rows('publish_jobs')}
         @app.post('/api/extension/pairing')
         def pairing():return {'token':self.token_path.read_text(),'base_url':'http://127.0.0.1:8080'}
         @app.post('/api/extension/revoke')
@@ -236,14 +253,16 @@ class Automation:
             with self.lock:
                 old=next((j for j in s.all_rows('muse_jobs') if j['id']==str(body.id)),None)
                 if old:return old
-                try:MuseAPI() # fail before queueing if not configured
+                provider = os.getenv('MUSE_PROVIDER', 'useapi')
+                try:muse_client(provider)
                 except ValueError as ex:raise HTTPException(400,str(ex))
                 p=s.get('projects',str(body.project_id))
                 for id in body.refs:s.asset_path(id,'image')
-                if not body.account_id:raise HTTPException(400,'Chọn tài khoản ưu tiên trước.')
-                s.get('muse_accounts',body.account_id)
+                if provider != 'muse2api':
+                    if not body.account_id:raise HTTPException(400,'Chọn tài khoản ưu tiên trước.')
+                    s.get('muse_accounts',body.account_id)
                 if sum(j['status'] in {'queued','waiting_quota','submitting','polling','downloading'} for j in s.all_rows('muse_jobs'))>=30:raise HTTPException(429,'Hàng đợi Muse tối đa 30 tác vụ.')
-                return s.put('muse_jobs',{**body.model_dump(mode='json'),'status':'queued','title':p['title'],'created':s.now(),'message':'Đã xếp hàng','prompt':body.prompt+'\nIn exactly '+p['ratio']+' aspect ratio.'})
+                return s.put('muse_jobs',{**body.model_dump(mode='json'),'provider':provider,'ratio':p['ratio'],'status':'queued','title':p['title'],'created':s.now(),'message':'Đã xếp hàng','prompt':body.prompt+'\nIn exactly '+p['ratio']+' aspect ratio.'})
         @app.post('/api/muse/jobs/{id}/recover')
         def recover_muse(id:uuid.UUID,body:BindJob):
             with self.lock:

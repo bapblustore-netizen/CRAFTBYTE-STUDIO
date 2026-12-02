@@ -79,11 +79,14 @@ class Campaigns:
                     except ValueError as exc:
                         raise HTTPException(400, str(exc)) from exc
                 if profile["engine"]=="muse":
-                    if not profile["muse_account"]:raise HTTPException(400,"Chọn và lưu tài khoản Muse ưu tiên.")
-                    if not self.s.get("muse_accounts",profile["muse_account"]).get("enabled",True):raise HTTPException(400,"Tài khoản Muse chưa sẵn sàng.")
-                    from integrations import MuseAPI
-                    try:MuseAPI()
+                    from automation import muse_client
+                    provider = os.getenv("MUSE_PROVIDER", "useapi")
+                    try:muse_client(provider)
                     except ValueError as ex:raise HTTPException(400,str(ex))
+                    if provider != "muse2api":
+                        if not profile["muse_account"]:raise HTTPException(400,"Chọn và lưu tài khoản Muse ưu tiên.")
+                        if not self.s.get("muse_accounts",profile["muse_account"]).get("enabled",True):raise HTTPException(400,"Tài khoản Muse chưa sẵn sàng.")
+                    profile = {**profile, "muse_provider": provider}
                 run={"id":str(body.request_id),"url":link,"profile":profile,"status":"queued",
                      "page_id":os.getenv("FACEBOOK_PAGE_ID",""),"created":self.s.now(),
                      "results":{k:{"status":"waiting"} for k in profile["targets"]}}
@@ -114,7 +117,8 @@ class Campaigns:
             else:
                 job={"id":run["id"],"project_id":project["id"],"title":title,"status":"queued","created":self.s.now(),
                      "prompt":"Tạo video affiliate dọc 9:16 từ ảnh sản phẩm. "+" ".join(s["text"] for s in scenes),
-                     "refs":list(dict.fromkeys(filter(None,images)))[:9],"account_id":profile["muse_account"],"rotate":profile["rotate"]}
+                     "refs":list(dict.fromkeys(filter(None,images)))[:9],"account_id":profile["muse_account"],"rotate":profile["rotate"],
+                     "provider":profile.get("muse_provider", "useapi"),"ratio":"9:16"}
                 self.s.put("muse_jobs",job)
             self.update(run,status="rendering",project_id=project["id"],job_id=job["id"],source=profile["engine"],
                         title=title,caption=title+"\n"+"\n".join(s["text"] for s in scenes)+"\n"+fields["Link affiliate"]+"\nCó liên kết tiếp thị.")
