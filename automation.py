@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field
 from PIL import Image, ImageOps
+from deployment_gate import work_slot
 from integrations import MuseAPI, Muse2API, FacebookAPI, ProviderError
 
 def muse_client(provider):
@@ -68,7 +69,10 @@ class Automation:
         if self.thread:self.thread.join(timeout=5)
     def loop(self):
         while not self.stop.wait(10):
-            try:self.tick()
+            try:
+                with work_slot() as available:
+                    if available:
+                        self.tick()
             except Exception:pass # No sensitive provider responses in logs; individual jobs record safe errors.
     def tick(self):
         self.s.CAMPAIGNS.tick()

@@ -1,6 +1,7 @@
 """craftbyte Studio local application. Run one worker; bind to localhost only."""
 from __future__ import annotations
 import ai_settings
+from deployment_gate import work_slot
 import base64
 import importlib.util
 import io
@@ -190,6 +191,16 @@ async def local_boundary(request: Request, call_next):
         response.headers['Vary']='Origin'
     response.headers['X-Content-Type-Options'] = 'nosniff'
     return response
+
+@app.middleware("http")
+async def release_gate(request: Request, call_next):
+    if request.method in {"GET", "HEAD", "OPTIONS"}:
+        return await call_next(request)
+    with work_slot() as available:
+        if available:
+            return await call_next(request)
+        return JSONResponse({"detail": "Studio đang cập nhật. Vui lòng thử lại sau ít giây."},
+                            status_code=503, headers={"Retry-After": "5"})
 
 @app.put('/api/settings/ai')
 async def save_ai_settings(request: Request):

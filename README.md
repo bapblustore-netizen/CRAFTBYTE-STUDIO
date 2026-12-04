@@ -167,3 +167,11 @@ Mở https://bapblu-creator-studio.workspace-914891.chatgpt.site/web và đăng 
 Trong ChatGPT, mở ứng dụng craftbyte Studio và yêu cầu “Liệt kê sản phẩm của tôi, viết kịch bản ba cảnh cho sản phẩm X rồi lưu vào Studio”. Công cụ MCP đọc và lưu theo danh tính của người gọi. Không cần nhập API key hoặc cấu hình OAuth riêng cho MCP của Site. Hạn mức ChatGPT khi tương tác trong chat tuân theo gói; phiên đăng nhập web không tự cấp quyền sử dụng gói để thực hiện yêu cầu AI nền.
 
 Bấm **Cập nhật** trên web để nhận kịch bản. **Dựng video** tạo slideshow dọc 720×1280 theo từng ảnh và dòng chữ, không thu âm. Giữ tab ở tiền cảnh. Chọn **Lưu video xuống máy** để chọn hoặc tạo thư mục trong hộp thoại của trình duyệt. Nếu trình duyệt không hỗ trợ hộp thoại này, dùng tùy chọn hỏi vị trí lưu trong cài đặt tải xuống. MP4 hoặc WebM phụ thuộc codec trình duyệt. Các chức năng dựng bằng FFmpeg, dịch Whisper, Muse và đăng đa kênh hiện có trong bản Windows.
+
+### Cập nhật bản Studio trên VPS GDATA
+
+VPS kiểm tra nhánh `game-workflow` mỗi hai phút. Các lần push liên tiếp có thể được gộp vào bản mới nhất. Bản mới được đóng gói và chạy kiểm thử với dữ liệu tạm trước khi thay thế bản đang phục vụ. Khi Studio có tác vụ đang xử lý, VPS chờ lượt sau. Trong vài giây chuyển bản, yêu cầu ghi mới nhận mã 503 và có thể gửi lại.
+
+Kiểm tra lịch bằng `systemctl list-timers craftbyte-autodeploy.timer`, xem lịch sử bằng `journalctl -u craftbyte-autodeploy.service` và xem bản đang phục vụ bằng `readlink -f /opt/craftbyte-releases/current`. Để tạm dừng các lượt kế tiếp, dùng `systemctl disable --now craftbyte-autodeploy.timer`. Bật lại bằng `systemctl enable --now craftbyte-autodeploy.timer`.
+
+Bản lỗi kiểm thử hoặc khởi động được đánh dấu theo commit. Khi khởi động bản mới thất bại trong lúc chuyển bản, VPS khôi phục cơ sở dữ liệu từ bản sao ngay trước đó và khởi động lại phiên bản trước. Push bản sửa để VPS thử lại. Các thay đổi thư viện Python hoặc quy tắc tên miền cần người quản trị rà soát trước khi triển khai. Trình cập nhật trên VPS được cài từ một commit đã duyệt và giữ độc lập với mã ứng dụng.
