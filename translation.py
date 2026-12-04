@@ -10,6 +10,7 @@ import wave
 from pathlib import Path
 
 import httpx
+from integrations import gemini
 
 from media import command, duration, executable, ff, probe, speak, srt_time
 
@@ -86,7 +87,7 @@ def read_dialogue(source, info, lang, progress):
 def settings(fields):
     lang = fields.get("language", "auto")
     engine = fields.get("translator", "ollama")
-    if lang not in {"auto", *NAMES} or engine not in {"openai", "ollama"}:
+    if lang not in {"auto", *NAMES} or engine not in {"openai", "ollama", "gemini"}:
         raise ValueError("Ngôn ngữ hoặc bộ dịch chưa được hỗ trợ.")
     mode = fields.get("source_mode", "dialogue")
     if mode not in {"dialogue", "ocr"} or (mode == "ocr" and lang == "auto"):
@@ -96,6 +97,10 @@ def settings(fields):
         model = os.getenv("OPENAI_TEXT_MODEL")
         if not model or not os.getenv("OPENAI_API_KEY"):
             raise ValueError("Lưu khóa và model OpenAI trong Cài đặt.")
+    if engine == "gemini":
+        model = os.getenv("GEMINI_TEXT_MODEL", "")
+        if not os.getenv("GEMINI_API_KEY") or not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
+            raise ValueError("Lưu khóa Gemini và model văn bản hợp lệ trong Cài đặt.")
     return lang, engine, model
 
 
@@ -106,24 +111,32 @@ def translate_batch(engine, model, language, rows, context):
                    'theo JSON {"lines":[{"id":1,"vi":"..."}]}. context chỉ để tham khảo.')
     data = json.dumps({"context": context, "lines": rows}, ensure_ascii=False)
     messages = [{"role": "system", "content": instruction}, {"role": "user", "content": data}]
+    if engine == "gemini":
+        parts = gemini([{"text":data}], instruction=instruction, model=model)
+        content = "".join(part["text"] for part in parts if isinstance(part.get("text"), str) and not part.get("thought"))
+    else:
+        try:
+            if engine == "ollama":
+                res = httpx.post("http://127.0.0.1:11434/api/chat",
+                                 json={"model": model, "messages": messages, "format": "json", "stream": False},
+                                 timeout=300, trust_env=False)
+            else:
+                res = httpx.post("https://api.openai.com/v1/chat/completions",
+                                 headers={"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"]},
+                                 json={"model": model, "messages": messages, "response_format": {"type": "json_object"},
+                                       "store": False}, timeout=180)
+            res.raise_for_status()
+        except httpx.HTTPError as exc:
+            hint = "Mở Ollama và tải model đã cấu hình." if engine == "ollama" else "Kiểm tra mạng, model và hạn mức OpenAI."
+            raise ValueError("Không gọi được bộ dịch. " + hint) from exc
+        try:
+            body = res.json()
+            message = body["message"] if engine == "ollama" else body["choices"][0]["message"]
+            content = message["content"]
+        except (IndexError, KeyError, TypeError, ValueError) as exc:
+            raise ValueError("Bộ dịch trả dữ liệu không hợp lệ.") from exc
     try:
-        if engine == "ollama":
-            res = httpx.post("http://127.0.0.1:11434/api/chat",
-                             json={"model": model, "messages": messages, "format": "json", "stream": False},
-                             timeout=300, trust_env=False)
-        else:
-            res = httpx.post("https://api.openai.com/v1/chat/completions",
-                             headers={"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"]},
-                             json={"model": model, "messages": messages, "response_format": {"type": "json_object"},
-                                   "store": False}, timeout=180)
-        res.raise_for_status()
-    except httpx.HTTPError as exc:
-        hint = "Mở Ollama và tải model đã cấu hình." if engine == "ollama" else "Kiểm tra mạng, model và hạn mức OpenAI."
-        raise ValueError("Không gọi được bộ dịch. " + hint) from exc
-    try:
-        body = res.json()
-        message = body["message"] if engine == "ollama" else body["choices"][0]["message"]
-        reply = json.loads(message["content"])["lines"]
+        reply = json.loads(content)["lines"]
         mapped = {item["id"]: item["vi"].strip() for item in reply}
         if len(reply) != len(rows) or any(not mapped[row["id"]] for row in rows):
             raise ValueError

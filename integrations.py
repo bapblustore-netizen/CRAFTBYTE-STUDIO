@@ -15,6 +15,26 @@ class ProviderError(ValueError):
 def configured(name):
     return bool(os.getenv(name, '').strip())
 
+def gemini(parts, image=False, *, instruction=None, model=None):
+    key = os.getenv('GEMINI_API_KEY')
+    model = model or os.getenv('GEMINI_IMAGE_MODEL' if image else 'GEMINI_TEXT_MODEL', '')
+    if not key or not re.fullmatch(r'[a-zA-Z0-9._-]+',model):
+        raise ValueError('Cần API key và tên model hợp lệ trong .env.')
+    body = {'contents':[{'role':'user','parts':parts}], 'generationConfig':({'responseModalities':['TEXT','IMAGE']} if image else {'responseMimeType':'application/json'})}
+    if instruction:
+        body['systemInstruction'] = {'parts':[{'text':instruction}]}
+    try:
+        r = httpx.post(f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent', headers={'x-goog-api-key':key}, json=body, timeout=120)
+    except httpx.HTTPError as ex:
+        raise ValueError('Không kết nối được Gemini. Kiểm tra mạng.') from ex
+    if r.status_code != 200:
+        # Never log response bodies, request headers or keys.
+        raise ValueError(f'Gemini trả mã {r.status_code}. Kiểm tra model, quyền API, hạn mức và thanh toán.')
+    candidates = r.json().get('candidates', [])
+    if not candidates or candidates[0].get('finishReason') not in [None,'STOP']:
+        raise ValueError('Gemini không hoàn tất nội dung. Hãy thử mô tả khác hoặc kiểm tra model.')
+    return candidates[0].get('content',{}).get('parts',[])
+
 def openai_script(prompt):
     key, model = os.getenv('OPENAI_API_KEY'), os.getenv('OPENAI_TEXT_MODEL')
     if not key or not model:

@@ -2,7 +2,7 @@ const aiProviders = [
   {name:'OpenAI', keys:{OPENAI_API_KEY:'Khóa API', OPENAI_TEXT_MODEL:'Model viết và dịch'}, ready:()=>health.openai_text},
   {name:'ElevenLabs', keys:{ELEVENLABS_API_KEY:'Khóa API'}, ready:()=>health.elevenlabs},
   {name:'Muse', keys:{MUSE_PROVIDER:'Nhà cung cấp', MUSE2API_KEY:'Khóa muse2api', USEAPI_TOKEN:'Token useapi'}, ready:()=>integrationState.muse_configured},
-  {name:'Gemini', keys:{GEMINI_API_KEY:'Khóa API', GEMINI_TEXT_MODEL:'Model viết (tùy chọn)', GEMINI_IMAGE_MODEL:'Model tạo ảnh (tùy chọn)'}, ready:()=>health.gemini_text || health.gemini_image},
+  {name:'Gemini', keys:{GEMINI_API_KEY:'Khóa API', GEMINI_TEXT_MODEL:'Model viết và dịch (tùy chọn)', GEMINI_IMAGE_MODEL:'Model tạo ảnh (tùy chọn)'}, ready:()=>health.gemini_text || health.gemini_image},
   {name:'Dịch trên máy chủ', keys:{OLLAMA_MODEL:'Model Ollama', WHISPER_MODEL:'Model Whisper'}}
 ];
 

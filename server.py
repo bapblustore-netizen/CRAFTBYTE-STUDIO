@@ -24,6 +24,7 @@ from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
+from integrations import gemini
 from voices import Voice, check_voice, fetch_catalog
 from PIL import Image, ImageOps, UnidentifiedImageError
 
@@ -372,24 +373,6 @@ def create_job(body: JobRequest):
         put('jobs', job)
         POOL.submit(process_job, job['id'])
     return {k:v for k,v in job.items() if k!='snapshot'}
-
-def gemini(parts, image=False):
-    key = os.getenv('GEMINI_API_KEY')
-    model = os.getenv('GEMINI_IMAGE_MODEL' if image else 'GEMINI_TEXT_MODEL', '')
-    if not key or not re.fullmatch(r'[a-zA-Z0-9._-]+',model):
-        raise ValueError('Cần API key và tên model hợp lệ trong .env.')
-    body = {'contents':[{'role':'user','parts':parts}], 'generationConfig':({'responseModalities':['TEXT','IMAGE']} if image else {'responseMimeType':'application/json'})}
-    try:
-        r = httpx.post(f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent', headers={'x-goog-api-key':key}, json=body, timeout=120)
-    except httpx.HTTPError as ex:
-        raise ValueError('Không kết nối được Gemini. Kiểm tra mạng.') from ex
-    if r.status_code != 200:
-        # Never log response bodies, request headers or keys.
-        raise ValueError(f'Gemini trả mã {r.status_code}. Kiểm tra model, quyền API, hạn mức và thanh toán.')
-    candidates = r.json().get('candidates', [])
-    if not candidates or candidates[0].get('finishReason') not in [None,'STOP']:
-        raise ValueError('Gemini không hoàn tất nội dung. Hãy thử mô tả khác hoặc kiểm tra model.')
-    return candidates[0].get('content',{}).get('parts',[])
 
 @app.post('/api/script')
 def write_script(body: ScriptRequest):

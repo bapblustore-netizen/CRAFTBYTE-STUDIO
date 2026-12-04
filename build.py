@@ -10,7 +10,7 @@ for directory in ['docs','tests','examples','tools','extension','web']:
  for path in (ROOT/directory).rglob('*'):
   if path.is_file() and '__pycache__' not in path.parts and path.suffix not in {'.pyc','.zip'}:
    files.append(str(path.relative_to(ROOT)))
-for name in ['index.html','web.html','web.css','web-studio.js','style.css','app.js','game.js','linked.js','guide.js','ai-settings.js','connections.js','campaigns.js','translation.js','voices.js','catalog.json','favicon.svg']:
+for name in ['index.html','web.html','web.css','web-studio.js','style.css','app.js','game.js','linked.js','guide.js','ai-settings.js','connections.js','campaigns.js','translation.js','voices.js','catalog.json','craftbyte-emblem.png','favicon.svg']:
  files.append('dist/'+name)
 with zipfile.ZipFile(ROOT/'dist/craftbyte-shopee-extension.zip','w',zipfile.ZIP_DEFLATED) as z:
  for path in (ROOT/'extension').glob('*'):

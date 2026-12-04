@@ -85,6 +85,21 @@ class VideoTranslationTests(unittest.TestCase):
         self.assertEqual(rows,[{'start':.2,'end':1.5,'text':'Thank you'}])
         self.assertEqual(fake.WhisperModel.return_value.transcribe.call_args.kwargs['language'],'en')
 
+    def test_gemini_uses_shared_key_and_preserves_segment_order(self):
+        with patch.dict(os.environ, GEMINI_API_KEY='fixture', GEMINI_TEXT_MODEL='test-model'):
+            self.assertEqual(translation.settings({'translator':'gemini'}), ('auto','gemini','test-model'))
+            rows = [{'id':1,'text':'Hello'}, {'id':2,'text':'Thank you'}]
+            result = {'lines':[{'id':2,'vi':'Cảm ơn'}, {'id':1,'vi':'Xin chào'}]}
+            payload = {'candidates':[{'finishReason':'STOP','content':{'parts':[{'text':json.dumps(result)}]}}]}
+            with patch.object(httpx,'post',return_value=SimpleNamespace(status_code=200,json=lambda:payload)) as send:
+                self.assertEqual(translation.translate_batch('gemini','test-model','en',rows,[]), ['Xin chào','Cảm ơn'])
+                self.assertEqual(send.call_args.kwargs['headers']['x-goog-api-key'],'fixture')
+                self.assertEqual(json.loads(send.call_args.kwargs['json']['contents'][0]['parts'][0]['text'])['lines'], rows)
+            with patch.dict(os.environ, GEMINI_API_KEY=''):
+                with self.assertRaisesRegex(ValueError,'Cài đặt'):
+                    translation.settings({'translator':'gemini'})
+            self.assertEqual(translation.settings({})[1], 'ollama')
+
     def test_openai_invalid_alignment_fails(self):
         response = Mock()
         response.json.return_value = {'choices':[{'message':{'content':'{"lines":[{"id":2,"vi":"Có"}]}'}}]}

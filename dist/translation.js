@@ -1,5 +1,5 @@
 const translationLanguages = {auto:'Tự nhận diện', zh:'Tiếng Trung', en:'Tiếng Anh', ko:'Tiếng Hàn', ja:'Tiếng Nhật'};
-const translationEngines = {ollama:'Ollama trên máy', openai:'OpenAI API'};
+const translationEngines = {ollama:'Ollama trên máy', openai:'OpenAI API', gemini:'Gemini API'};
 function translationSelect(label, name, options, value) {
   return `<label class="field"><span>${label}</span><select name="${name}">${Object.entries(options).map(([key, text]) =>
     `<option value="${key}" ${value === key ? 'selected' : ''}>${text}</option>`).join('')}</select></label>`;
@@ -20,7 +20,7 @@ function translationPage() {
   <p class="help-note">Studio ghi nhớ lựa chọn cho video kế tiếp. Phụ đề tiếng Việt được gắn trực tiếp lên hình.</p>
   ${button(icon('play')+' Dịch sang tiếng Việt','start-translation','primary','type="button" '+(local?'':'disabled'))}
   <p class="muted" role="status" id="translation-status">${local?'':'Để dịch video, chạy start.bat trên máy Windows.'}</p></form></section>
-  <aside class="panel"><h3>Bộ dịch và giọng đọc</h3><p>Chọn model và kết nối dịch vụ một lần trong <a href="#settings">Cài đặt</a>. Quản trị viên cài các thành phần nhận dạng trên máy chủ. Sau khi dịch, mở Hàng đợi để tải MP4 và phụ đề.</p><p class="help-note">Whisper nhận dạng trên máy. OCR cần Tesseract cùng gói ngôn ngữ nguồn và đọc chữ ở 40% dưới khung hình. OpenAI nhận văn bản nếu được chọn. Giọng Edge và ElevenLabs cần Internet. Khi chọn ElevenLabs, lời Việt được gửi đến dịch vụ và sử dụng credit tài khoản.</p></aside></div>`;
+  <aside class="panel"><h3>Bộ dịch và giọng đọc</h3><p>Chọn model và kết nối dịch vụ một lần trong <a href="#settings">Cài đặt</a>. Quản trị viên cài các thành phần nhận dạng trên máy chủ. Sau khi dịch, mở Hàng đợi để tải MP4 và phụ đề.</p><p class="help-note">Whisper nhận dạng trên máy. OCR cần Tesseract cùng gói ngôn ngữ nguồn và đọc chữ ở 40% dưới khung hình. Khi chọn Gemini hoặc OpenAI, Studio gửi lời thoại hoặc phụ đề dạng văn bản đến bộ dịch đã chọn. Giọng Edge và ElevenLabs cần Internet. Khi chọn ElevenLabs, lời Việt được gửi đến dịch vụ và sử dụng credit tài khoản.</p></aside></div>`;
 }
 actions['start-translation'] = async () => {
   if (!requireLocal()) return;
@@ -30,6 +30,7 @@ actions['start-translation'] = async () => {
   if (!selected && !asset.value) throw new Error('Chọn một tệp video hoặc video trong thư viện.');
   if (selected && selected.size > 100 * 1048576) throw new Error('Video vượt giới hạn 100 MB.');
   if (source_mode.value === 'ocr' && language.value === 'auto') throw new Error('Chọn ngôn ngữ cụ thể để OCR đọc đúng chữ trên hình.');
+  if (translator.value === 'gemini' && !health.gemini_text) throw new Error('Lưu khóa và model văn bản trong Cài đặt → Gemini.');
   if (translator.value === 'openai' && !health.openai_text) throw new Error('Lưu khóa và model OpenAI trong Cài đặt.');
   if (voice.value.startsWith('elevenlabs:') && !health.elevenlabs) throw new Error('Lưu khóa ElevenLabs trong Cài đặt.');
   if (voice.value.startsWith('vi-VN-') && !health.edge_tts) throw new Error('Chạy setup-translation.bat hoặc chọn chỉ phụ đề.');
