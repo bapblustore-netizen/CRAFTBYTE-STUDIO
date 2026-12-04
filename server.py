@@ -369,7 +369,9 @@ def validate_job(p):
 
 @app.post('/api/jobs')
 def create_job(body: JobRequest):
-    p = get('projects', str(body.project_id))
+    return enqueue_project(get('projects', str(body.project_id)))
+
+def enqueue_project(p):
     try:
         engine = validate_job(p)
     except ValueError as ex:

@@ -2,6 +2,7 @@ const aiProviders = [
   {name:'OpenAI', keys:{OPENAI_API_KEY:'Khóa API', OPENAI_TEXT_MODEL:'Model viết và dịch'}, ready:()=>health.openai_text},
   {name:'ElevenLabs', keys:{ELEVENLABS_API_KEY:'Khóa API'}, ready:()=>health.elevenlabs},
   {name:'Muse', keys:{MUSE_PROVIDER:'Nhà cung cấp', MUSE2API_KEY:'Khóa muse2api', USEAPI_TOKEN:'Token useapi'}, ready:()=>integrationState.muse_configured},
+  {name:'TikTok', keys:{TIKTOK_ACCESS_TOKEN:'Access token của tài khoản TikTok (quyền video.upload)'}, ready:()=>Boolean(health.ai_settings?.saved?.TIKTOK_ACCESS_TOKEN)},
   {name:'Gemini', keys:{GEMINI_API_KEY:'Khóa API', GEMINI_TEXT_MODEL:'Model viết và dịch (tùy chọn)', GEMINI_IMAGE_MODEL:'Model tạo ảnh (tùy chọn)'}, ready:()=>health.gemini_text || health.gemini_image},
   {name:'Dịch trên máy chủ', keys:{OLLAMA_MODEL:'Model Ollama', WHISPER_MODEL:'Model Whisper'}}
 ];
@@ -31,7 +32,7 @@ function aiSettingsPanel() {
       '</div>'+button('Lưu '+provider.name,'save-provider','primary','type="button" data-provider="'+index+'"')+
       '</form>'+sync+(provider.name==='Muse'?museAccountsPanel():'')+'</details>';
   }).join('') : '<p class="notice">Cần kết nối máy chủ Studio để quản lý khóa dùng chung.</p>';
-  return '<section><h2>Kết nối AI dùng chung</h2><p>Khóa và model được lưu trên máy chủ cho tất cả studio. Khóa đã nhập được giữ lại khi để trống.</p>'+
+  return '<section><h2>Kết nối dùng chung</h2><p>Khóa và model được lưu trên máy chủ cho tất cả studio. Khóa đã nhập được giữ lại khi để trống.</p>'+
     cards+'</section>'+otherConnections();
 }
 

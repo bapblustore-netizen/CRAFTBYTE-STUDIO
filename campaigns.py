@@ -9,7 +9,7 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 import httpx
-from destinations import REQUIRED, missing, deliver
+from destinations import REQUIRED, missing, deliver, DeliveryRejected, tiktok_status
 from voices import Voice, check_voice
 from product_input import resolve, valid
 
@@ -23,8 +23,14 @@ class Profile(BaseModel):
     muse_account: str=""
     rotate: bool=False
 
+class ChannelAction(BaseModel):
+    attempt: int = Field(default=1, ge=1)
+    decision: Literal["retry", "checked_absent", "checked_received"] = "retry"
+
 class Launch(BaseModel):
-    url: str=Field(min_length=10,max_length=2048)
+    url: str = Field(default="", max_length=2048)
+    project_id: uuid.UUID | None = None
+    expected_targets: list[str] | None = Field(default=None, max_length=5)
     request_id: uuid.UUID
 
 class Campaigns:
@@ -51,24 +57,36 @@ class Campaigns:
         return Profile.model_validate(rows[0] if rows else {}).model_dump()
     def routes(self,app):
         @app.get("/api/campaigns")
-        def overview():
+        def overview(project_id: uuid.UUID | None = None):
+            runs = self.s.all_rows("campaigns")
+            if project_id:
+                runs = [run for run in runs if run.get("project_id") == str(project_id)]
             return {"profile":self.profile(),"missing":{k:missing(k) for k in REQUIRED},
-                    "runs":self.s.all_rows("campaigns")[:50]}
+                    "runs":[self.public(run) for run in runs[:50]]}
         @app.put("/api/campaigns/profile")
         def save(body:Profile):
             return self.s.put("campaign_profiles",{"id":"default",**body.model_dump()})
         @app.post("/api/campaigns")
         def launch(body:Launch):
-            link=body.url.strip()
+            source = None
+            link = body.url.strip()
+            if body.project_id:
+                source = self.s.get("projects", str(body.project_id))
+                if source["studio"] != "product" or link:
+                    raise HTTPException(400, "Chọn một dự án sản phẩm Shopee.")
+                link = source["fields"].get("URL nguồn") or source["fields"].get("Link affiliate") or ""
             try: supported=valid(link)
             except ValueError:supported=False
             if not supported:raise HTTPException(400,"Nhập link sản phẩm Shopee Việt Nam.")
             with self.lock:
                 runs=self.s.all_rows("campaigns")
                 for item in runs:
-                    if item["id"]==str(body.request_id) or (item["url"]==link and item["status"] in {"queued","preparing","rendering","distributing"}):
-                        return item
+                    same_input = item.get("project_id") == str(body.project_id) if source else item["url"] == link
+                    if item["id"] == str(body.request_id) or (same_input and item["status"] in {"queued","preparing","rendering","distributing"}):
+                        return self.public(item)
                 profile=self.profile()
+                if body.expected_targets is not None and body.expected_targets != profile["targets"]:
+                    raise HTTPException(409, "Kênh nhận vừa thay đổi. Kiểm tra lại danh sách trước khi chạy.")
                 for channel in profile["targets"]:
                     if needs:=missing(channel):raise HTTPException(400,channel+" cần "+", ".join(needs))
                 if profile["script"]=="openai" and not self.s.health()["openai_text"]:
@@ -90,35 +108,119 @@ class Campaigns:
                 run={"id":str(body.request_id),"url":link,"profile":profile,"status":"queued",
                      "page_id":os.getenv("FACEBOOK_PAGE_ID",""),"created":self.s.now(),
                      "results":{k:{"status":"waiting"} for k in profile["targets"]}}
+                if source:
+                    run.update(project_id=source["id"], title=source["title"], input_project=source)
                 self.s.put("campaigns",run)
-                return run
+                return self.public(run)
+
+        @app.post("/api/campaigns/{run_id}/channels/{channel}/retry")
+        def retry(run_id: uuid.UUID, channel: str, body: ChannelAction):
+            with self.lock:
+                run = self.s.get("campaigns", str(run_id))
+                result = self.settled_result(run, channel)
+                if body.attempt != result.get("attempt", 1):
+                    raise HTTPException(409, "Lần gửi đã thay đổi. Hãy cập nhật kết quả.")
+                state = result["status"]
+                uncertain = state in {"review", "needs_review"} or (state == "failed" and not result.get("retryable"))
+                if uncertain:
+                    if body.decision == "retry":
+                        raise HTTPException(409, "Kiểm tra kênh trước khi gửi lại.")
+                    if channel == "tiktok" and result.get("remote_id"):
+                        raise HTTPException(409, "Kiểm tra trạng thái TikTok bằng mã lần gửi.")
+                elif not (state in {"failed", "cancelled"} and body.decision == "retry"):
+                    raise HTTPException(409, "Kênh này chưa cần gửi lại.")
+                if body.decision == "checked_received":
+                    result.update(status="confirmed", message="Bạn đã đối chiếu và xác nhận kênh đã nhận.")
+                    self.finish(run)
+                else:
+                    if needs := missing(channel):
+                        raise HTTPException(400, "Cần cấu hình " + ", ".join(needs))
+                    if channel == "facebook":
+                        post = next((p for p in self.s.all_rows("publish_jobs") if p["id"] == run["id"]), None)
+                        if post and post["status"] not in {"cancelled", "failed", "needs_review"}:
+                            raise HTTPException(409, "Đối chiếu lượt đăng hiện có trong Đăng Facebook Page.")
+                    try:
+                        self.s.AUTOMATION.source_path(run)
+                    except ValueError as ex:
+                        raise HTTPException(409, str(ex)) from ex
+                    run["results"][channel] = {"status":"waiting", "attempt":body.attempt + 1}
+                    self.update(run, status="distributing")
+                return self.public(run)
+
+        @app.post("/api/campaigns/{run_id}/channels/tiktok/check")
+        def check_tiktok(run_id: uuid.UUID):
+            with self.lock:
+                run = self.s.get("campaigns", str(run_id))
+                result = self.settled_result(run, "tiktok")
+                if not result.get("remote_id") or result["status"] not in {"review","needs_review","processing","inbox"}:
+                    raise HTTPException(409, "Chưa có lần gửi TikTok cần kiểm tra.")
+                try:
+                    change = tiktok_status(result["remote_id"])
+                except (ValueError, httpx.HTTPError, KeyError) as ex:
+                    raise HTTPException(400, "Chưa đọc được trạng thái TikTok. Kiểm tra kết nối và thử lại.") from ex
+                result.update(change)
+                self.finish(run)
+                return self.public(run)
+
+    @staticmethod
+    def public(run):
+        return {k:v for k,v in run.items() if k != "input_project"}
+
+    @staticmethod
+    def settled_result(run, channel):
+        if channel not in run["results"]:
+            raise HTTPException(404, "Kênh này chưa được chọn.")
+        if run["status"] not in {"partial", "finished"} or not run.get("output"):
+            raise HTTPException(409, "Chờ lượt phân phối hoàn tất.")
+        return run["results"][channel]
 
     def prepare(self,run):
         self.update(run,status="preparing")
         try:
-            source=resolve(self.s,run["url"])
+            source=run.get("input_project") or resolve(self.s,run["url"])
             title=source["title"]
             fields={**source["fields"],"Link affiliate":source["fields"].get("Link affiliate") or run["url"]}
             profile=run["profile"]
             images=[x["image_id"] for x in source["scenes"] if x.get("image_id")] or [source.get("image_id","")]
-            if profile["script"]=="openai":
+            details = [title, fields.get("Điểm nổi bật") or fields.get("Giá hiển thị") or "Xem các góc chụp sản phẩm.",
+                       "Xem chi tiết sản phẩm tại liên kết trong bài."]
+            source_scenes = source["scenes"] if source.get("id") else []
+            count = len(source_scenes) or max(3, len(images))
+            generated = []
+            if profile["script"] == "openai":
                 from integrations import openai_script
-                prompt="Viết 3–6 cảnh affiliate tiếng Việt, chỉ dùng dữ liệu sau, không bịa thông số hoặc trải nghiệm. Mỗi cảnh có title, text, duration (2–15 giây). Dữ liệu: "+json.dumps(fields,ensure_ascii=False)
-                scenes=openai_script(prompt)["scenes"]
-            else:
-                details=[title,fields.get("Điểm nổi bật") or fields.get("Giá hiển thị") or "Xem các góc chụp sản phẩm.", "Xem chi tiết sản phẩm tại liên kết trong bài."]
-                scenes=[{"title":title[:90],"text":details[min(i,len(details)-1)][:350],"duration":5} for i in range(max(3,len(images)))]
-            if not scenes:raise ValueError("Kịch bản trống.")
-            for i,scene in enumerate(scenes):scene["image_id"]=images[i%len(images)]
-            project=self.s.save_project(self.s.Project(id=uuid.uuid4(),studio="product",title=title,fields=fields,scenes=scenes,
-                                                       image_id=images[0],voice=profile["voice"]))
+                prompt = f"Viết đúng {count} cảnh affiliate tiếng Việt theo thứ tự ảnh. Chỉ dùng dữ liệu đã cung cấp, không bịa thông số. Mỗi cảnh có title, text, duration (2–15 giây). " + json.dumps(fields,ensure_ascii=False)
+                generated = openai_script(prompt)["scenes"]
+                if not generated:
+                    raise ValueError("Kịch bản trống.")
+                if not source_scenes:
+                    count = len(generated)
+            scenes = []
+            for i in range(count):
+                original = source_scenes[i] if source_scenes else {}
+                scene = {"title":title[:90], "text":details[min(i,2)][:350], "duration":5}
+                if i < len(generated):
+                    scene.update(generated[i])
+                if original:
+                    scene.update(title=original["title"], duration=original["duration"])
+                    if original["text"].strip() and original["text"] != "Điền nội dung đã kiểm chứng cho ảnh sản phẩm này.":
+                        scene["text"] = original["text"]
+                scene["image_id"] = original.get("image_id") if original else images[i % len(images)]
+                scenes.append(scene)
+            values = {**source, "id":source.get("id") or uuid.uuid4(), "studio":"product", "fields":fields,
+                      "scenes":scenes, "voice":profile["voice"] if not source.get("audio_id") else "none"}
+            project_model = self.s.Project.model_validate(values)
+            project = project_model.model_dump(mode="json") if source.get("id") else self.s.save_project(project_model)
             if profile["engine"]=="local":
-                job=self.s.create_job(self.s.JobRequest(project_id=project["id"]))
+                job=self.s.enqueue_project(project)
             else:
+                refs = list(dict.fromkeys(filter(None, images)))
+                if len(refs) > 9:
+                    raise ValueError("Muse hỗ trợ tối đa 9 ảnh tham chiếu. Chọn FFmpeg để dùng toàn bộ ảnh.")
                 job={"id":run["id"],"project_id":project["id"],"title":title,"status":"queued","created":self.s.now(),
                      "prompt":"Tạo video affiliate dọc 9:16 từ ảnh sản phẩm. "+" ".join(s["text"] for s in scenes),
-                     "refs":list(dict.fromkeys(filter(None,images)))[:9],"account_id":profile["muse_account"],"rotate":profile["rotate"],
-                     "provider":profile.get("muse_provider", "useapi"),"ratio":"9:16"}
+                     "refs":refs,"account_id":profile["muse_account"],"rotate":profile["rotate"],
+                     "provider":profile.get("muse_provider", "useapi"),"ratio":project["ratio"]}
                 self.s.put("muse_jobs",job)
             self.update(run,status="rendering",project_id=project["id"],job_id=job["id"],source=profile["engine"],
                         title=title,caption=title+"\n"+"\n".join(s["text"] for s in scenes)+"\n"+fields["Link affiliate"]+"\nCó liên kết tiếp thị.")
@@ -142,12 +244,18 @@ class Campaigns:
             if result["status"]=="facebook_queue":
                 post=self.s.get("publish_jobs",run["id"])
                 if post["status"] in {"published","failed","needs_review","cancelled"}:
-                    result.update(status=post["status"],message=post["message"],remote_id=post.get("video_id"))
+                    state = post["status"]
+                    if state == "failed" and post.get("video_id"):
+                        state = "review"
+                    result.update(status=state, message=post["message"], remote_id=post.get("video_id"),
+                                  retryable=state == "failed")
                     self.s.put("campaigns",run)
             elif result["status"]=="waiting":
                 result["status"]="sending"
                 self.s.put("campaigns",run)
                 try:
+                    if needs := missing(channel):
+                        raise DeliveryRejected("Cần cấu hình " + ", ".join(needs))
                     path=self.s.AUTOMATION.source_path(run)
                     if channel=="facebook":
                         self.s.AUTOMATION.validate_reel(path)
@@ -158,11 +266,24 @@ class Campaigns:
                                    at=self.s.now(),status="scheduled",message="Đã duyệt qua nút chạy quy trình."))
                         result.update(status="facebook_queue",message="Chờ Page xác nhận")
                     else:
-                        result.update(deliver(channel,path,run["title"],run["caption"],run["profile"]))
+                        args = (channel,path,run["title"],run["caption"],run["profile"])
+                        if channel == "tiktok":
+                            def checkpoint(publish_id):
+                                result["remote_id"] = publish_id
+                                self.s.put("campaigns", run)
+                            result.update(deliver(*args, checkpoint=checkpoint))
+                        else:
+                            result.update(deliver(*args))
                 except Exception as ex:
-                    result.update(status="review",message=safe_error(ex))
+                    rejected = isinstance(ex, DeliveryRejected) or (
+                        isinstance(ex, httpx.HTTPStatusError) and ex.response.status_code in {401,403,413,429})
+                    retryable = rejected and not result.get("remote_id")
+                    result.update(status="failed" if retryable else "review", retryable=retryable, message=safe_error(ex))
                 self.s.put("campaigns",run)
                 return
+        self.finish(run)
+
+    def finish(self, run):
         states={r["status"] for r in run["results"].values()}
         if not states.intersection({"waiting","sending","facebook_queue"}):
             self.update(run,status="partial" if states.intersection({"review","failed","cancelled","needs_review"}) else "finished")

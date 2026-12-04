@@ -14,14 +14,40 @@ function campaignPage(){
  <label class="check-row" ${integrationState.muse_provider==="muse2api"?'style="display:none"':""}><input type="checkbox" name="rotate">Cho phép dùng tài khoản Muse kế tiếp khi hết hạn mức</label><h3>Kênh nhận</h3>${choices}
  <label class="field"><span>Hiển thị trên YouTube</span><select name="visibility"><option value="private">Riêng tư</option><option value="unlisted">Không công khai</option><option value="public">Công khai</option></select></label>
  ${field('ID thư mục Google Drive (để trống để dùng thư mục gốc)','','folder')}
- <p class="help-note">Điền token của từng kênh trong .env trên máy chạy Studio. TikTok gửi video vào hộp thư để bạn hoàn tất đăng. Zalo tạo bài viết có ảnh bìa và link sản phẩm.</p>
+ <p class="help-note">Lưu token TikTok trong <a href="#settings">Cài đặt</a>. Các kênh khác dùng cấu hình trên máy chủ. TikTok gửi video vào hộp thư để bạn hoàn tất đăng. Zalo tạo bài viết có ảnh bìa và link sản phẩm.</p>
  ${button('Lưu cấu hình','save-campaign-profile','','type="button"')}</form></details><div class="section-header"><h2>Lịch sử chạy</h2></div><div id="campaign-history"></div>`;
 }
+function projectCampaignPanel(project) {
+ if (!local || project.studio !== 'product' || !(project.fields['URL nguồn'] || project.fields['Link affiliate'])) return '';
+ return '<section class="panel" id="project-campaign" data-project="'+esc(project.id)+'"><h3>Quy trình affiliate</h3>'+
+   '<p class="muted" data-target-summary></p><div class="buttons">'+
+   button('Tạo video từ sản phẩm này','launch-project-campaign','primary','disabled')+
+   '<a href="#campaigns" class="btn small">Chọn kênh nhận</a></div><div id="campaign-history"></div></section>';
+}
+
+function channelResult(run, channel, result) {
+ const attrs='data-run="'+esc(run.id)+'" data-channel="'+esc(channel)+'" data-attempt="'+esc(result.attempt || 1)+'"';
+ const name=channelNames[channel]?.split(' · ')[0] || channel;
+ const controls=[];
+ const settled=['partial','finished'].includes(run.status) && run.output;
+ if (settled && channel==='tiktok' && result.remote_id && ['review','needs_review','processing','inbox'].includes(result.status)) {
+   controls.push(button('Kiểm tra trạng thái TikTok','check-tiktok','small',attrs));
+ } else if (settled && ((result.status==='failed' && result.retryable) || result.status==='cancelled')) {
+   controls.push(button('Thử lại '+esc(name),'retry-channel','small',attrs+' data-decision="retry"'));
+ } else if (settled && ['review','needs_review','failed'].includes(result.status)) {
+   controls.push(button('Đối chiếu '+esc(name),'review-channel','small',attrs));
+ }
+ const review=['review','needs_review'].includes(result.status) ? '<strong>Cần đối chiếu</strong> · ' : '';
+ return '<div class="provider-row"><span>'+esc(channelNames[channel])+'</span><div>'+review+esc(result.message||campaignLabels[result.status]||result.status)+
+   (controls.length?'<div class="buttons">'+controls.join('')+'</div>':'')+'</div></div>';
+}
+
 function showRuns(runs){
  const box=$('#campaign-history');if(!box)return;
+ if (!runs.length && $('#project-campaign')) {box.innerHTML='';return;}
  box.innerHTML=runs.length?runs.map(r=>`<article class="panel"><strong>${esc(r.title||r.url)}</strong><p>${esc(campaignLabels[r.status]||r.status)} · ${esc(new Date(r.created).toLocaleString('vi-VN'))}</p>${r.message?`<p>${esc(r.message)}</p>`:''}
- ${Object.entries(r.results).map(([ch,v])=>`<div class="provider-row"><span>${esc(channelNames[ch])}</span><span>${esc(v.message||campaignLabels[v.status]||v.status)}</span></div>`).join('')}
- ${r.project_id?`<button class="btn small" data-edit="${esc(r.project_id)}">Mở dự án</button>`:''}
+ ${Object.entries(r.results).map(([ch,v])=>channelResult(r,ch,v)).join('')}
+ ${r.project_id && !$('#project-campaign')?`<button class="btn small" data-edit="${esc(r.project_id)}">Mở dự án</button>`:''}
  ${r.output?`<a class="btn small" href="${esc(r.output)}" download>Tải video</a>`:''}</article>`).join(''):empty('Chưa chạy quy trình','Nhập link sản phẩm để tạo video đầu tiên.');
 }
 async function loadCampaigns(){
@@ -50,4 +76,54 @@ actions['launch-campaign']=async()=>{
  const url=form.elements.url.value.trim();
  if(!campaignRequest||campaignRequest.url!==url)campaignRequest={url,request_id:uid()};
  await api('/campaigns','POST',campaignRequest);campaignRequest=null;await loadCampaigns();toast('Đã tiếp nhận link. Có thể theo dõi ở Lịch sử chạy.');
+};
+
+let projectCampaignRequest;
+async function loadProjectCampaigns(){
+ clearTimeout(campaignTimer);
+ const panel=$('#project-campaign');
+ if (!panel) return;
+ const id=panel.dataset.project;
+ const data=await api('/campaigns?project_id='+encodeURIComponent(id));
+ if (!panel.isConnected) return;
+ const targets=data.profile.targets;
+ panel.dataset.targets=JSON.stringify(targets);
+ panel.querySelector('[data-target-summary]').textContent=targets.length ?
+   'Sau khi dựng, Studio sẽ gửi đến '+targets.map(k=>channelNames[k]).join(', ')+'.' : 'Chỉ dựng video. Bạn có thể chọn kênh nhận trước khi chạy.';
+ panel.querySelector('[data-action="launch-project-campaign"]').disabled=data.runs.some(r=>['queued','preparing','rendering','distributing'].includes(r.status));
+ showRuns(data.runs);
+ campaignTimer=setTimeout(()=>{if(panel.isConnected)loadProjectCampaigns().catch(error=>toast(error.message));},5000);
+}
+async function refreshRunHistory(){
+ if ($('#project-campaign')) await loadProjectCampaigns();
+ else if (current==='campaigns') await loadCampaigns();
+}
+actions['launch-project-campaign']=async()=>{
+ const panel=$('#project-campaign');
+ if (!panel || panel.dataset.project!==draft.id || !panel.dataset.targets) return;
+ const project=await saveDraft(true);
+ if (projectCampaignRequest?.project_id!==project.id) projectCampaignRequest={project_id:project.id,request_id:uid()};
+ await api('/campaigns','POST',{...projectCampaignRequest,expected_targets:JSON.parse(panel.dataset.targets)});
+ projectCampaignRequest=null;
+ await refreshRunHistory();
+ toast('Đã xếp hàng video cho dự án này.');
+};
+actions['review-channel']=b=>{
+ const {run, channel, attempt}=b.dataset;
+ const attrs='data-run="'+esc(run)+'" data-channel="'+esc(channel)+'" data-attempt="'+esc(attempt)+'"';
+ modal('Đối chiếu '+channelNames[channel].split(' · ')[0],'<p>Mở kênh và kiểm tra video đã xuất hiện trong bài đăng, bản nháp hoặc hộp thư chưa.</p><div class="buttons">'+
+   button('Kênh đã nhận video','retry-channel','small',attrs+' data-decision="checked_received"')+
+   button('Đã kiểm tra, chưa nhận · Gửi lại','retry-channel','small',attrs+' data-decision="checked_absent"')+'</div>');
+};
+actions['retry-channel']=async b=>{
+ const {run,channel,attempt,decision}=b.dataset;
+ await api('/campaigns/'+run+'/channels/'+channel+'/retry','POST',{attempt:Number(attempt),decision});
+ if ($('#modal').open) $('#modal').close();
+ await refreshRunHistory();
+ toast(decision==='checked_received'?'Đã ghi nhận kết quả đối chiếu.':'Đã xếp hàng gửi lại riêng '+channelNames[channel].split(' · ')[0]+'.');
+};
+actions['check-tiktok']=async b=>{
+ await api('/campaigns/'+b.dataset.run+'/channels/tiktok/check','POST');
+ await refreshRunHistory();
+ toast('Đã cập nhật trạng thái từ TikTok.');
 };
