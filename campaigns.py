@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import threading
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
@@ -10,6 +11,9 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 import httpx
 from destinations import REQUIRED, missing, deliver, DeliveryRejected, tiktok_status
+from video_publication import (Publication, publication_run, upload_facebook_video, upload_zalo_video,
+                               advance_zalo, youtube_status, facebook_status)
+from integrations import ProviderError
 from voices import Voice, check_voice
 from product_input import resolve, valid
 
@@ -57,12 +61,31 @@ class Campaigns:
         return Profile.model_validate(rows[0] if rows else {}).model_dump()
     def routes(self,app):
         @app.get("/api/campaigns")
-        def overview(project_id: uuid.UUID | None = None):
+        def overview(project_id: uuid.UUID | None = None, publication: Literal["short", "long"] | None = None):
             runs = self.s.all_rows("campaigns")
             if project_id:
                 runs = [run for run in runs if run.get("project_id") == str(project_id)]
+            if publication or not project_id:
+                runs = [run for run in runs if run.get("publication") == publication]
             return {"profile":self.profile(),"missing":{k:missing(k) for k in REQUIRED},
                     "runs":[self.public(run) for run in runs[:50]]}
+        @app.post("/api/video-publications")
+        def publish_video(body: Publication):
+            fingerprint = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
+            with self.lock:
+                existing = next((r for r in self.s.all_rows("campaigns") if r["id"] == str(body.request_id)), None)
+                if existing:
+                    if existing.get("request_hash") != fingerprint:
+                        raise HTTPException(409, "Mã lần gửi đã được dùng cho nội dung khác.")
+                    return self.public(existing)
+                try:
+                    run = publication_run(self.s, body)
+                except ValueError as exc:
+                    raise HTTPException(400, str(exc)) from exc
+                run["request_hash"] = fingerprint
+                self.s.put("campaigns", run)
+                return self.public(run)
+
         @app.put("/api/campaigns/profile")
         def save(body:Profile):
             return self.s.put("campaign_profiles",{"id":"default",**body.model_dump()})
@@ -81,6 +104,10 @@ class Campaigns:
             with self.lock:
                 runs=self.s.all_rows("campaigns")
                 for item in runs:
+                    if item.get("publication"):
+                        if item["id"] == str(body.request_id):
+                            raise HTTPException(409, "Mã lần gửi đã được sử dụng.")
+                        continue
                     same_input = item.get("project_id") == str(body.project_id) if source else item["url"] == link
                     if item["id"] == str(body.request_id) or (same_input and item["status"] in {"queued","preparing","rendering","distributing"}):
                         return self.public(item)
@@ -122,6 +149,10 @@ class Campaigns:
                     raise HTTPException(409, "Lần gửi đã thay đổi. Hãy cập nhật kết quả.")
                 state = result["status"]
                 uncertain = state in {"review", "needs_review"} or (state == "failed" and not result.get("retryable"))
+                if channel == "zalo_creator" and state == "manual" and body.decision == "checked_received":
+                    result.update(status="confirmed", message="Bạn đã xác nhận đăng trên Zalo Video.")
+                    self.finish(run)
+                    return self.public(run)
                 if uncertain:
                     if body.decision == "retry":
                         raise HTTPException(409, "Kiểm tra kênh trước khi gửi lại.")
@@ -147,24 +178,38 @@ class Campaigns:
                     self.update(run, status="distributing")
                 return self.public(run)
 
-        @app.post("/api/campaigns/{run_id}/channels/tiktok/check")
-        def check_tiktok(run_id: uuid.UUID):
+        @app.post("/api/campaigns/{run_id}/channels/{channel}/check")
+        def check_delivery(run_id: uuid.UUID, channel: Literal["youtube", "tiktok", "zalo", "facebook"]):
             with self.lock:
                 run = self.s.get("campaigns", str(run_id))
-                result = self.settled_result(run, "tiktok")
-                if not result.get("remote_id") or result["status"] not in {"review","needs_review","processing","inbox"}:
-                    raise HTTPException(409, "Chưa có lần gửi TikTok cần kiểm tra.")
+                result = self.settled_result(run, channel)
+                if channel == "zalo" and result["status"] == "zalo_paused":
+                    result.update(status=result.pop("resume_stage"), polls=0, next_check=0,
+                                  message="Đang kiểm tra lại với Zalo OA.")
+                    self.update(run, status="distributing")
+                    return self.public(run)
+                allowed = {"youtube":{"uploaded","processing","review"}, "tiktok":{"review","needs_review","processing","inbox"}}
+                if channel == "facebook" and run.get("publication") == "long":
+                    allowed[channel] = {"uploaded","processing","review"}
+                if not result.get("remote_id") or result["status"] not in allowed.get(channel, set()):
+                    raise HTTPException(409, "Chưa có lần gửi cần kiểm tra.")
                 try:
-                    change = tiktok_status(result["remote_id"])
-                except (ValueError, httpx.HTTPError, KeyError) as ex:
-                    raise HTTPException(400, "Chưa đọc được trạng thái TikTok. Kiểm tra kết nối và thử lại.") from ex
-                result.update(change)
+                    if channel == "facebook":
+                        result.update(facebook_status(run, result["remote_id"]))
+                    else:
+                        status = youtube_status if channel == "youtube" else tiktok_status
+                        result.update(status(result["remote_id"]))
+                except (ValueError, httpx.HTTPError, KeyError, ProviderError) as exc:
+                    raise HTTPException(400, "Chưa đọc được trạng thái. Kiểm tra token và quyền của kênh.") from exc
                 self.finish(run)
                 return self.public(run)
 
     @staticmethod
     def public(run):
-        return {k:v for k,v in run.items() if k != "input_project"}
+        item = {k:v for k,v in run.items() if k not in {"input_project","request_hash"}}
+        item["results"] = {ch:{k:v for k,v in result.items() if k not in {"operation","resume_stage","next_check","polls"}}
+                           for ch,result in run["results"].items()}
+        return item
 
     @staticmethod
     def settled_result(run, channel):
@@ -250,19 +295,43 @@ class Campaigns:
                     result.update(status=state, message=post["message"], remote_id=post.get("video_id"),
                                   retryable=state == "failed")
                     self.s.put("campaigns",run)
+            elif result["status"] in {"zalo_convert","zalo_verify"}:
+                if time.time() < result.get("next_check", 0):
+                    continue
+                stage = result["status"]
+                result["polls"] = result.get("polls", 0) + 1
+                result["next_check"] = time.time() + 30
+                try:
+                    advance_zalo(run, result, lambda: self.s.put("campaigns", run))
+                except (httpx.HTTPError, ValueError, KeyError):
+                    if result["status"] == "sending":
+                        result.update(status="review", message="Chưa rõ Zalo OA đã tạo bài chưa. Kiểm tra trên OA trước khi gửi lại.")
+                    else:
+                        result["message"] = "Đang chờ phản hồi của Zalo OA."
+                if result["status"] == stage and result["polls"] >= 120:
+                    result.update(status="zalo_paused", resume_stage=stage, message="Zalo OA chưa xác nhận. Bấm kiểm tra để tiếp tục.")
+                self.s.put("campaigns", run)
             elif result["status"]=="waiting":
                 result["status"]="sending"
                 self.s.put("campaigns",run)
                 try:
+                    if channel == "zalo_creator":
+                        result.update(status="manual", message="Tải MP4 và mở Zalo Video Creator Center để hoàn tất đăng.")
+                        self.s.put("campaigns", run)
+                        continue
                     if needs := missing(channel):
                         raise DeliveryRejected("Cần cấu hình " + ", ".join(needs))
                     path=self.s.AUTOMATION.source_path(run)
-                    if channel=="facebook":
+                    if channel=="facebook" and run.get("publication")=="long":
+                        result.update(upload_facebook_video(path, run))
+                    elif channel=="zalo" and run.get("publication"):
+                        result.update(upload_zalo_video(path))
+                    elif channel=="facebook":
                         self.s.AUTOMATION.validate_reel(path)
                         with path.open("rb") as stream:
                             checksum=hashlib.file_digest(stream,"sha256").hexdigest()
                         self.s.put("publish_jobs",dict(id=run["id"],source=run["source"],job_id=run["job_id"],caption=run["caption"][:2200],
-                                   ai_generated=True,page_id=run["page_id"],sha256=checksum,
+                                   ai_generated=run["profile"].get("ai_generated", True),page_id=run["page_id"],sha256=checksum,
                                    at=self.s.now(),status="scheduled",message="Đã duyệt qua nút chạy quy trình."))
                         result.update(status="facebook_queue",message="Chờ Page xác nhận")
                     else:
@@ -285,8 +354,11 @@ class Campaigns:
 
     def finish(self, run):
         states={r["status"] for r in run["results"].values()}
-        if not states.intersection({"waiting","sending","facebook_queue"}):
-            self.update(run,status="partial" if states.intersection({"review","failed","cancelled","needs_review"}) else "finished")
+        if not states.intersection({"waiting","sending","facebook_queue","zalo_convert","zalo_verify"}):
+            pending = {"review","failed","cancelled","needs_review","manual","zalo_paused"}
+            if run.get("publication"):
+                pending.update({"uploaded","processing","inbox"})
+            self.update(run,status="partial" if states.intersection(pending) else "finished")
 
 def safe_error(ex):
     if isinstance(ex,HTTPException):return str(ex.detail)[:240]

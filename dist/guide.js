@@ -31,6 +31,8 @@ const studioHelp = {
   settings: ['Kết nối dịch vụ AI một lần cho mọi studio.', 'Chuẩn bị khóa dịch vụ và tên model được tài khoản của bạn hỗ trợ.', 'Mở nhà cung cấp cần dùng, điền khóa và model rồi lưu. Với ElevenLabs, bấm Nạp giọng ElevenLabs để các studio dùng chung danh sách. Với Muse, chọn đúng nhà cung cấp và quản lý tài khoản trong mục Muse.', 'Quay lại studio để chọn giọng hoặc chạy tác vụ. Khóa cũ vẫn được dùng nếu bạn để trống ô khóa.'],
   calendar: ['Ghi kế hoạch đăng theo ngày giờ.', 'Chuẩn bị tên nội dung, nền tảng, ngày giờ và dự án liên quan nếu có.', 'Bấm Thêm lịch đăng, nhập thông tin theo múi giờ máy và lưu. Dùng Xuất lịch .ics nếu muốn nhập vào ứng dụng lịch.', 'Lịch hiển thị ở Kế hoạch nội dung. Đến giờ, bạn tự đăng bài trên nền tảng.'],
   publish: ['Duyệt và đăng một video Reel lên Facebook Page.', 'Cần Page đã cấu hình và video đã dựng xong bằng FFmpeg hoặc Muse.', 'Chọn Xem & soạn Reel, kiểm tra video, viết chú thích rồi lưu nháp. Mở phần duyệt, kiểm tra đúng Page và giờ đăng trước khi xác nhận.', 'Theo dõi trạng thái ở Lịch đăng tự động cho đến khi Facebook xác nhận. Nếu cần đối chiếu, kiểm tra trên Page trước khi gửi lại.'],
+  'video-short': ['Gửi một MP4 ngắn đến các kênh đã chọn.', 'Trong Cài đặt, kết nối kênh cần dùng. Với YouTube Shorts, chọn video dọc hoặc vuông dài tối đa 3 phút.', 'Mở Đăng video đa kênh → Reels / Shorts. Chọn thành phẩm hoặc tải MP4, nhập tiêu đề, xem lại kênh và bấm gửi.', 'Xem kết quả từng kênh. Mở hộp thư TikTok để hoàn tất. Với Zalo Video, tải MP4 và mở Creator Center từ lịch sử.'],
+  'video-long': ['Phân phối video dài từ một tệp đã dựng.', 'Chuẩn bị MP4, tiêu đề và mô tả. YouTube mặc định riêng tư. Zalo OA cần ảnh bìa và video tối đa 50 MB.', 'Mở Đăng video đa kênh → Video dài, chọn tệp và kênh. Kiểm tra quyền hiển thị trên YouTube trước khi bấm gửi.', 'Theo dõi từng kênh trong Lịch sử gửi. TikTok yêu cầu hoàn tất trong hộp thư.'],
   campaigns: ['Dựng video từ một link Shopee và gửi đến các kênh đã chọn.', 'Chuẩn bị link sản phẩm Shopee Việt Nam. Quản trị viên cần kết nối từng kênh muốn dùng.', 'Mở Cấu hình kịch bản, video và kênh nhận. Chọn cách viết, FFmpeg hoặc Muse và nơi nhận. Lưu cấu hình, dán link, đọc dòng Khi bấm chạy rồi bấm Chạy quy trình. Nếu chỉ muốn dựng MP4, bỏ chọn các kênh.', 'Xem từng kênh ngay trong dự án hoặc trong Lịch sử chạy. Thử lại riêng kênh bị từ chối; nếu chưa rõ kết quả, dùng Đối chiếu. Với TikTok, bấm Kiểm tra trạng thái và mở thông báo trong hộp thư để hoàn tất đăng. Facebook nhận Reel, YouTube nhận video, TikTok nhận vào hộp thư để bạn hoàn tất, Drive lưu MP4, Zalo OA nhận bài kèm link sản phẩm.']
 };
 
@@ -38,9 +40,9 @@ const helpSections = [
   ['Bắt đầu và quản lý dự án', ['home','studios','extension','product','linked','library','queue']],
   ['Kịch bản, hình ảnh và video', ['flow','workflow','editor','images','characters','muse','dharma','ai','projects','video-style','lipsync','game']],
   ['Âm thanh và hậu kỳ', ['studio','audio-lab','podcast','dubbing','translate','clip']],
-  ['Chiến dịch, xuất bản và thiết lập', ['batch','autopilot','channels','calendar','publish','campaigns','settings']]
+  ['Chiến dịch, xuất bản và thiết lập', ['batch','autopilot','channels','calendar','video-short','video-long','publish','campaigns','settings']]
 ];
-const helpNames = {home:'Tổng quan', studios:'Tất cả studio', extension:'Extension Shopee', linked:'Các bước của dự án', library:'Dự án của tôi',queue:'Hàng đợi',accounts:'Cài đặt',settings:'Cài đặt',calendar:'Kế hoạch nội dung',publish:'Đăng Facebook Page',campaigns:'Một link · Đa nền tảng'};
+const helpNames = {'video-short':'Reels / Shorts','video-long':'Video dài',home:'Tổng quan', studios:'Tất cả studio', extension:'Extension Shopee', linked:'Các bước của dự án', library:'Dự án của tôi',queue:'Hàng đợi',accounts:'Cài đặt',settings:'Cài đặt',calendar:'Kế hoạch nội dung',publish:'Đăng Facebook Page',campaigns:'Một link · Đa nền tảng'};
 function helpTitle(id) {return helpNames[id] || catalog.find(item => item.id === id).title;}
 function helpBody(id) {
   const [purpose,input,steps,result] = studioHelp[id];

@@ -144,6 +144,11 @@ class Automation:
         except Exception as ex:
             self.save(table,j,status='needs_review' if j['status']=='submitting' else 'failed',message=str(ex)[:180] if isinstance(ex,ValueError) else 'Chưa hoàn tất tích hợp; kiểm tra cấu hình hoặc định dạng phản hồi.')
     def source_path(self,j):
+        if j['source'] == 'asset':
+            path = self.s.asset_path(j['job_id'], 'video').resolve()
+            if not path.is_relative_to(self.s.DATA.resolve()) or not path.is_file():
+                raise ValueError('Không tìm thấy tệp video.')
+            return path
         table='jobs' if j['source']=='local' else 'muse_jobs'
         source=self.s.get(table,j['job_id'])
         if source['status']!='done' or (j['source']=='local' and source.get('kind')!='video'):raise ValueError('Chọn video đã hoàn tất.')

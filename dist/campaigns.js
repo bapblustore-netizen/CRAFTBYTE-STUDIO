@@ -1,5 +1,5 @@
 const channelNames={facebook:'Facebook Page · Reel',youtube:'YouTube · video',tiktok:'TikTok · gửi vào hộp thư',drive:'Google Drive · lưu MP4',zalo:'Zalo OA · bài viết kèm link sản phẩm'};
-const campaignLabels={queued:'Chờ chạy',preparing:'Đang đọc sản phẩm và viết kịch bản',rendering:'Đang tạo video',distributing:'Đang gửi đến các kênh',partial:'Có kênh cần kiểm tra',finished:'Đã xử lý xong',failed:'Chạy thất bại',waiting:'Chờ video',sending:'Đang gửi',review:'Cần đối chiếu',needs_review:'Cần đối chiếu',published:'Đã đăng'};
+const campaignLabels={queued:'Chờ chạy',preparing:'Đang đọc sản phẩm và viết kịch bản',rendering:'Đang tạo video',distributing:'Đang gửi đến các kênh',partial:'Còn kênh cần theo dõi',finished:'Đã xử lý xong',failed:'Chạy thất bại',waiting:'Chờ video',sending:'Đang gửi',review:'Cần đối chiếu',needs_review:'Cần đối chiếu',published:'Đã đăng'};
 let campaignTimer, campaignRequest;
 function campaignPage(){
  const choices=Object.entries(channelNames).map(([key,label])=>`<label class="check-row"><input type="checkbox" name="targets" value="${key}">${esc(label)} <small data-ready="${key}"></small></label>`).join('');
@@ -14,7 +14,7 @@ function campaignPage(){
  <label class="check-row" ${integrationState.muse_provider==="muse2api"?'style="display:none"':""}><input type="checkbox" name="rotate">Cho phép dùng tài khoản Muse kế tiếp khi hết hạn mức</label><h3>Kênh nhận</h3>${choices}
  <label class="field"><span>Hiển thị trên YouTube</span><select name="visibility"><option value="private">Riêng tư</option><option value="unlisted">Không công khai</option><option value="public">Công khai</option></select></label>
  ${field('ID thư mục Google Drive (để trống để dùng thư mục gốc)','','folder')}
- <p class="help-note">Lưu token TikTok trong <a href="#settings">Cài đặt</a>. Các kênh khác dùng cấu hình trên máy chủ. TikTok gửi video vào hộp thư để bạn hoàn tất đăng. Zalo tạo bài viết có ảnh bìa và link sản phẩm.</p>
+ <p class="help-note">Lưu kết nối YouTube, TikTok, Zalo OA và Facebook trong <a href="#settings">Cài đặt</a>. Google Drive dùng cấu hình trên máy chủ. TikTok gửi video vào hộp thư để bạn hoàn tất đăng. Zalo tạo bài viết có ảnh bìa và link sản phẩm.</p>
  ${button('Lưu cấu hình','save-campaign-profile','','type="button"')}</form></details><div class="section-header"><h2>Lịch sử chạy</h2></div><div id="campaign-history"></div>`;
 }
 function projectCampaignPanel(project) {
@@ -27,18 +27,29 @@ function projectCampaignPanel(project) {
 
 function channelResult(run, channel, result) {
  const attrs='data-run="'+esc(run.id)+'" data-channel="'+esc(channel)+'" data-attempt="'+esc(result.attempt || 1)+'"';
- const name=channelNames[channel]?.split(' · ')[0] || channel;
+ const label=run.publication ? videoChannelLabels(run.publication)[channel] : channelNames[channel];
+ const name=label?.split(' · ')[0] || channel;
  const controls=[];
  const settled=['partial','finished'].includes(run.status) && run.output;
  if (settled && channel==='tiktok' && result.remote_id && ['review','needs_review','processing','inbox'].includes(result.status)) {
    controls.push(button('Kiểm tra trạng thái TikTok','check-tiktok','small',attrs));
+ } else if (settled && (channel==='youtube' || (channel==='facebook' && run.publication==='long')) && result.remote_id && ['uploaded','processing','review'].includes(result.status)) {
+   controls.push(button('Kiểm tra trên '+esc(name),'check-publication','small',attrs));
+   if (result.status==='review') controls.push(button('Đối chiếu '+esc(name),'review-channel','small',attrs));
+ } else if (settled && channel==='zalo' && result.status==='zalo_paused') {
+   controls.push(button('Kiểm tra trên Zalo OA','check-publication','small',attrs));
+ } else if (channel==='zalo_creator' && result.status==='manual') {
+   controls.push('<a class="btn small" href="'+esc(run.output)+'" download>Tải MP4</a>',
+       button('Sao chép nội dung','copy-publication','small','data-copy-text="'+esc([run.title,run.caption].filter(Boolean).join('\n\n'))+'"'),
+       '<a class="btn small" href="https://video.zalo.me/" target="_blank" rel="noopener">Mở Creator Center</a>');
+   if(settled) controls.push(button('Tôi đã đăng trên Zalo Video','retry-channel','small',attrs+' data-decision="checked_received"'));
  } else if (settled && ((result.status==='failed' && result.retryable) || result.status==='cancelled')) {
    controls.push(button('Thử lại '+esc(name),'retry-channel','small',attrs+' data-decision="retry"'));
  } else if (settled && ['review','needs_review','failed'].includes(result.status)) {
    controls.push(button('Đối chiếu '+esc(name),'review-channel','small',attrs));
  }
  const review=['review','needs_review'].includes(result.status) ? '<strong>Cần đối chiếu</strong> · ' : '';
- return '<div class="provider-row"><span>'+esc(channelNames[channel])+'</span><div>'+review+esc(result.message||campaignLabels[result.status]||result.status)+
+ return '<div class="provider-row"><span>'+esc(label)+'</span><div>'+review+esc(result.message||campaignLabels[result.status]||result.status)+
    (controls.length?'<div class="buttons">'+controls.join('')+'</div>':'')+'</div></div>';
 }
 
@@ -48,7 +59,7 @@ function showRuns(runs){
  box.innerHTML=runs.length?runs.map(r=>`<article class="panel"><strong>${esc(r.title||r.url)}</strong><p>${esc(campaignLabels[r.status]||r.status)} · ${esc(new Date(r.created).toLocaleString('vi-VN'))}</p>${r.message?`<p>${esc(r.message)}</p>`:''}
  ${Object.entries(r.results).map(([ch,v])=>channelResult(r,ch,v)).join('')}
  ${r.project_id && !$('#project-campaign')?`<button class="btn small" data-edit="${esc(r.project_id)}">Mở dự án</button>`:''}
- ${r.output?`<a class="btn small" href="${esc(r.output)}" download>Tải video</a>`:''}</article>`).join(''):empty('Chưa chạy quy trình','Nhập link sản phẩm để tạo video đầu tiên.');
+ ${r.output?`<a class="btn small" href="${esc(r.output)}" download>Tải video</a>`:''}</article>`).join(''):(current.startsWith('video-')?empty('Chưa gửi video','Các lượt gửi trong luồng này sẽ xuất hiện ở đây.'):empty('Chưa chạy quy trình','Nhập link sản phẩm để tạo video đầu tiên.'));
 }
 async function loadCampaigns(){
  clearTimeout(campaignTimer);
@@ -97,6 +108,7 @@ async function loadProjectCampaigns(){
 async function refreshRunHistory(){
  if ($('#project-campaign')) await loadProjectCampaigns();
  else if (current==='campaigns') await loadCampaigns();
+ else if (current==='video-short' || current==='video-long') await loadVideoHistory();
 }
 actions['launch-project-campaign']=async()=>{
  const panel=$('#project-campaign');

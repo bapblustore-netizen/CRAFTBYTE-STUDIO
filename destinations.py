@@ -60,12 +60,14 @@ def deliver(channel, file, title, caption, settings, *, checkpoint=None):
             return {"status":"accepted","message":"OA đã nhận bài viết sản phẩm","remote_id":data["data"]["token"]}
         size = file.stat().st_size
         if channel == "tiktok":
-            if size > 64*1024*1024:
-                raise DeliveryRejected("Giới hạn tải TikTok của bản này là 64 MB.")
+            chunk_size = min(size, 16*1024*1024)
+            if not chunk_size or size > 4*1024**3:
+                raise DeliveryRejected("TikTok cần MP4 có dữ liệu và dung lượng tối đa 4 GB.")
+            chunks = size // chunk_size
             headers = {"Authorization":"Bearer "+os.environ["TIKTOK_ACCESS_TOKEN"]}
             init = client.post("https://open.tiktokapis.com/v2/post/publish/inbox/video/init/",headers=headers,
-                               json={"source_info":{"source":"FILE_UPLOAD","video_size":size,"chunk_size":size,
-                                                    "total_chunk_count":1}}).raise_for_status().json()
+                               json={"source_info":{"source":"FILE_UPLOAD","video_size":size,"chunk_size":chunk_size,
+                                                    "total_chunk_count":chunks}}).raise_for_status().json()
             if init.get("error",{}).get("code") not in (None,"ok"):
                 raise DeliveryRejected("TikTok từ chối khởi tạo bản nháp.")
             data = init["data"]
@@ -76,8 +78,14 @@ def deliver(channel, file, title, caption, settings, *, checkpoint=None):
                 checkpoint(publish_id)
             target = upload_url(data["upload_url"], {"open-upload.tiktokapis.com","upload.us.tiktokapis.com","upload.tiktokapis.com"})
             with file.open("rb") as stream:
-                client.put(target,content=stream,headers={"Content-Type":"video/mp4","Content-Length":str(size),
-                           "Content-Range":f"bytes 0-{size-1}/{size}"}).raise_for_status()
+                for index in range(chunks):
+                    start = index * chunk_size
+                    length = size-start if index == chunks-1 else chunk_size
+                    block = stream.read(length)
+                    if len(block) != length:
+                        raise ValueError("Tệp video đã thay đổi trong khi tải.")
+                    client.put(target,content=block,headers={"Content-Type":"video/mp4","Content-Length":str(length),
+                               "Content-Range":f"bytes {start}-{start+length-1}/{size}"}).raise_for_status()
             return {"status":"processing","remote_id":publish_id,"message":"Đã tải video lên. Kiểm tra trạng thái để biết khi nào có thông báo trong hộp thư TikTok."}
         drive = channel=="drive"
         token = os.environ["DRIVE_ACCESS_TOKEN" if drive else "YOUTUBE_ACCESS_TOKEN"]
@@ -89,12 +97,12 @@ def deliver(channel, file, title, caption, settings, *, checkpoint=None):
         else:
             params["part"]="snippet,status"
             meta={"snippet":{"title":title[:100],"description":caption[:5000]},
-                  "status":{"privacyStatus":settings["visibility"],"containsSyntheticMedia":True}}
+                  "status":{"privacyStatus":settings["visibility"],"containsSyntheticMedia":settings.get("ai_generated", True)}}
         auth={"Authorization":"Bearer "+token}
         init=client.post("https://www.googleapis.com/upload/"+endpoint,params=params,
                          headers={**auth,"X-Upload-Content-Type":"video/mp4","X-Upload-Content-Length":str(size)},json=meta)
         init.raise_for_status()
-        target=upload_url(init.headers["Location"],{"www.googleapis.com"})
+        target=upload_url(init.headers["Location"],{"www.googleapis.com","youtube.googleapis.com"})
         with file.open("rb") as stream:
             result=client.put(target,headers={**auth,"Content-Type":"video/mp4","Content-Length":str(size)},content=stream)
         data=result.raise_for_status().json()
