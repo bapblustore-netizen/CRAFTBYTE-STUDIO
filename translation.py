@@ -95,7 +95,7 @@ def settings(fields):
     if engine == "openai":
         model = os.getenv("OPENAI_TEXT_MODEL")
         if not model or not os.getenv("OPENAI_API_KEY"):
-            raise ValueError("Điền OPENAI_API_KEY và OPENAI_TEXT_MODEL trong .env, rồi mở lại Studio.")
+            raise ValueError("Lưu khóa và model OpenAI trong Cài đặt.")
     return lang, engine, model
 
 

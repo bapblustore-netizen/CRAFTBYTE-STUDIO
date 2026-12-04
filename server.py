@@ -1,5 +1,6 @@
 """craftbyte Studio local application. Run one worker; bind to localhost only."""
 from __future__ import annotations
+import ai_settings
 import base64
 import importlib.util
 import io
@@ -143,6 +144,7 @@ class Schedule(BaseModel):
 @asynccontextmanager
 async def lifespan(app):
     init_db()
+    ai_settings.load(DATA)
     CAMPAIGNS.init()
     AUTOMATION.start()
     yield
@@ -188,20 +190,40 @@ async def local_boundary(request: Request, call_next):
     response.headers['X-Content-Type-Options'] = 'nosniff'
     return response
 
+@app.put('/api/settings/ai')
+async def save_ai_settings(request: Request):
+    if request.headers.get('content-type', '').split(';')[0] != 'application/json':
+        raise HTTPException(415, 'Yêu cầu JSON.')
+    try:
+        changes = await request.json()
+        ai_settings.validate(changes)
+    except (ValueError, UnicodeError):
+        raise HTTPException(400, 'Kiểm tra lại trường cấu hình, tên model và định dạng giá trị.') from None
+    with ai_settings.LOCK:
+        if 'ELEVENLABS_API_KEY' in changes and changes['ELEVENLABS_API_KEY'] != os.getenv('ELEVENLABS_API_KEY'):
+            put('voice_catalog', {'id':'elevenlabs','voices':[]})
+        ai_settings.save(DATA, changes)
+    return health()
+
+
 @app.post('/api/voices/elevenlabs/sync')
 def sync_voices():
+    key = os.getenv('ELEVENLABS_API_KEY')
     try:
         rows = fetch_catalog()
     except (ValueError, KeyError, TypeError) as ex:
         raise HTTPException(400, str(ex) if isinstance(ex, ValueError) else 'Danh sách giọng không hợp lệ.') from ex
-    put('voice_catalog', {'id':'elevenlabs','voices':rows})
+    with ai_settings.LOCK:
+        if key != os.getenv('ELEVENLABS_API_KEY'):
+            raise HTTPException(409, 'Khóa vừa đổi. Hãy nạp lại danh sách giọng.')
+        put('voice_catalog', {'id':'elevenlabs','voices':rows})
     return {'voices':rows}
 
 
 @app.get('/api/health')
 def health():
     catalogue = all_rows('voice_catalog')
-    return dict(app='craftbyte-studio', elevenlabs=bool(os.getenv('ELEVENLABS_API_KEY','').strip()),
+    return dict(app='craftbyte-studio', ai_settings=ai_settings.public_settings(), elevenlabs=bool(os.getenv('ELEVENLABS_API_KEY','').strip()),
                 voices=catalogue[0]['voices'] if catalogue else [], version='0.5.0', ffmpeg=bool(shutil.which(os.getenv('FFMPEG_PATH') or 'ffmpeg')),
                 openai_text=bool(os.getenv('OPENAI_API_KEY') and os.getenv('OPENAI_TEXT_MODEL')),
                 gemini_text=bool(os.getenv('GEMINI_API_KEY') and os.getenv('GEMINI_TEXT_MODEL')),

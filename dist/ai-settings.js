@@ -1,0 +1,63 @@
+const aiProviders = [
+  {name:'OpenAI', keys:{OPENAI_API_KEY:'Khóa API', OPENAI_TEXT_MODEL:'Model viết và dịch'}, ready:()=>health.openai_text},
+  {name:'ElevenLabs', keys:{ELEVENLABS_API_KEY:'Khóa API'}, ready:()=>health.elevenlabs},
+  {name:'Muse', keys:{MUSE_PROVIDER:'Nhà cung cấp', MUSE2API_KEY:'Khóa muse2api', USEAPI_TOKEN:'Token useapi'}, ready:()=>integrationState.muse_configured},
+  {name:'Gemini', keys:{GEMINI_API_KEY:'Khóa API', GEMINI_TEXT_MODEL:'Model viết (tùy chọn)', GEMINI_IMAGE_MODEL:'Model tạo ảnh (tùy chọn)'}, ready:()=>health.gemini_text || health.gemini_image},
+  {name:'Dịch trên máy chủ', keys:{OLLAMA_MODEL:'Model Ollama', WHISPER_MODEL:'Model Whisper'}}
+];
+
+function providerInput(key,label,config) {
+  if (key === 'MUSE_PROVIDER') {
+    return '<label class="field"><span>Nhà cung cấp</span><select name="MUSE_PROVIDER">' +
+      Object.entries({'':'Chọn nhà cung cấp',muse2api:'muse2api',useapi:'useapi.net'}).map(([value,text])=>
+        '<option value="'+value+'" '+(value===config.muse_provider?'selected':'')+'>'+text+'</option>').join('')+'</select></label>';
+  }
+  const secret = Object.hasOwn(config.saved,key);
+  const value = secret ? '' : (config.models[key] || '');
+  const hint = secret && config.saved[key] ? 'Đã lưu · để trống để giữ khóa' : label;
+  return '<label class="field"><span>'+esc(label)+'</span><input name="'+key+'" type="'+(secret?'password':'text')+
+    '" autocomplete="off" spellcheck="false" value="'+esc(value)+'" placeholder="'+esc(hint)+'"></label>';
+}
+
+function aiSettingsPanel() {
+  const config = health.ai_settings;
+  const cards = local && config ? aiProviders.map((provider,index)=>{
+    const state = provider.ready ? (provider.ready() ? 'Đã cấu hình' : 'Chưa đủ cấu hình') : 'Model cục bộ';
+    const sync = provider.name === 'ElevenLabs' ? '<p id="voice-count">'+(health.voices||[]).length+' giọng đã nạp</p>'+
+      button('Nạp giọng ElevenLabs','sync-voices','small','type="button"') : '';
+    return '<details class="panel"><summary><strong>'+provider.name+'</strong> · '+state+'</summary>'+
+      '<form id="provider-'+index+'" autocomplete="off"><div class="form-grid">'+
+      Object.entries(provider.keys).map(([key,label])=>providerInput(key,label,config)).join('')+
+      '</div>'+button('Lưu '+provider.name,'save-provider','primary','type="button" data-provider="'+index+'"')+
+      '</form>'+sync+(provider.name==='Muse'?museAccountsPanel():'')+'</details>';
+  }).join('') : '<p class="notice">Cần kết nối máy chủ Studio để quản lý khóa dùng chung.</p>';
+  return '<section><h2>Kết nối AI dùng chung</h2><p>Khóa và model được lưu trên máy chủ cho tất cả studio. Khóa đã nhập được giữ lại khi để trống.</p>'+
+    cards+'</section>'+otherConnections();
+}
+
+actions['save-provider'] = async (buttonEl) => {
+  if (!requireLocal()) return;
+  const provider = aiProviders[Number(buttonEl.dataset.provider)];
+  const fields = new FormData(buttonEl.form);
+  const changes = {};
+  for(const key of Object.keys(provider.keys)){
+    const value = String(fields.get(key)||'').trim();
+    const old = key==='MUSE_PROVIDER' ? health.ai_settings.muse_provider : health.ai_settings.models[key];
+    if(value && value!==old) changes[key]=value;
+  }
+  if(!Object.keys(changes).length) {toast('Chưa có thay đổi để lưu.');return;}
+  health=await api('/settings/ai','PUT',changes);
+  buttonEl.form.reset();
+  for(const input of buttonEl.form.querySelectorAll('input[type=password]')) input.value='';
+  let message='Đã lưu cấu hình '+provider.name+' cho tất cả studio.';
+  if(changes.ELEVENLABS_API_KEY){
+    try{
+      const result=await api('/voices/elevenlabs/sync','POST');
+      health.voices=result.voices;
+      message+=' Đã nạp '+result.voices.length+' giọng.';
+    }catch(error){message+=' Chưa nạp được giọng. '+error.message;}
+  }
+  await refreshIntegrations();
+  if(current==='settings')await render();
+  toast(message);
+};

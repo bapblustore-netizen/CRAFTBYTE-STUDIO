@@ -1,5 +1,8 @@
 # craftbyte Studio
 
+Trên bản web có backend, mở **Cài đặt → Kết nối AI dùng chung** để lưu khóa và model OpenAI, Gemini, Muse, ElevenLabs hoặc chọn model Ollama/Whisper. Studio lưu các thay đổi trong thư mục dữ liệu riêng của máy chủ. Giá trị đã lưu ở đây được ưu tiên hơn biến môi trường tương ứng và áp dụng cho các tác vụ mới. Sau khi lưu khóa ElevenLabs, Studio nạp danh sách giọng dùng chung. Các dịch vụ tự lưu trữ như muse2api và Ollama cần chạy trên máy chủ.
+
+
 Ứng dụng đa studio tiếng Việt, được viết mới sau khi phân tích gói `iCast.rar`. Phong cách giao diện tham khảo Craftbyte: đen ấm, vàng, chữ đậm, viền mảnh và khoảng thở rộng.
 
 **Đây là bản phát triển có 20 màn hình studio và các engine xử lý media cơ bản, không phải bản sao đầy đủ tính năng hoặc mã nguồn khôi phục của iCast.** Các tính năng chưa có đều được ghi rõ; xem [bảng tính năng](docs/FEATURE_MATRIX.md).

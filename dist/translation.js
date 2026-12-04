@@ -20,11 +20,7 @@ function translationPage() {
   <p class="help-note">Studio ghi nhớ lựa chọn cho video kế tiếp. Phụ đề tiếng Việt được gắn trực tiếp lên hình.</p>
   ${button(icon('play')+' Dịch sang tiếng Việt','start-translation','primary','type="button" '+(local?'':'disabled'))}
   <p class="muted" role="status" id="translation-status">${local?'':'Để dịch video, chạy start.bat trên máy Windows.'}</p></form></section>
-  <aside class="panel"><h3>Thiết lập lần đầu</h3><ol class="translation-help">
-  <li>Chạy <strong>setup-translation.bat</strong> để cài Whisper và hai giọng Việt.</li>
-  <li>Với Ollama, mở ứng dụng và tải model bằng <code>ollama pull qwen2.5:7b</code>. Với OpenAI, điền khóa và model vào <code>.env</code>.</li>
-  <li>Mở <strong>start.bat</strong>. Sau khi dịch, vào Hàng đợi để xem MP4 hoặc tải gói có cả SRT gốc và SRT tiếng Việt.</li></ol>
-  <p class="help-note">Whisper nhận dạng trên máy. OCR cần Tesseract cùng gói ngôn ngữ nguồn và đọc chữ ở 40% dưới khung hình. OpenAI nhận văn bản nếu được chọn. Giọng Edge và ElevenLabs cần Internet. Khi chọn ElevenLabs, lời Việt được gửi đến dịch vụ và sử dụng credit tài khoản.</p></aside></div>`;
+  <aside class="panel"><h3>Bộ dịch và giọng đọc</h3><p>Chọn model và kết nối dịch vụ một lần trong <a href="#settings">Cài đặt</a>. Quản trị viên cài các thành phần nhận dạng trên máy chủ. Sau khi dịch, mở Hàng đợi để tải MP4 và phụ đề.</p><p class="help-note">Whisper nhận dạng trên máy. OCR cần Tesseract cùng gói ngôn ngữ nguồn và đọc chữ ở 40% dưới khung hình. OpenAI nhận văn bản nếu được chọn. Giọng Edge và ElevenLabs cần Internet. Khi chọn ElevenLabs, lời Việt được gửi đến dịch vụ và sử dụng credit tài khoản.</p></aside></div>`;
 }
 actions['start-translation'] = async () => {
   if (!requireLocal()) return;
@@ -34,8 +30,8 @@ actions['start-translation'] = async () => {
   if (!selected && !asset.value) throw new Error('Chọn một tệp video hoặc video trong thư viện.');
   if (selected && selected.size > 100 * 1048576) throw new Error('Video vượt giới hạn 100 MB.');
   if (source_mode.value === 'ocr' && language.value === 'auto') throw new Error('Chọn ngôn ngữ cụ thể để OCR đọc đúng chữ trên hình.');
-  if (translator.value === 'openai' && !health.openai_text) throw new Error('Cấu hình OPENAI_API_KEY và OPENAI_TEXT_MODEL trong .env rồi mở lại Studio.');
-  if (voice.value.startsWith('elevenlabs:') && !health.elevenlabs) throw new Error('Điền ELEVENLABS_API_KEY vào .env rồi mở lại Studio.');
+  if (translator.value === 'openai' && !health.openai_text) throw new Error('Lưu khóa và model OpenAI trong Cài đặt.');
+  if (voice.value.startsWith('elevenlabs:') && !health.elevenlabs) throw new Error('Lưu khóa ElevenLabs trong Cài đặt.');
   if (voice.value.startsWith('vi-VN-') && !health.edge_tts) throw new Error('Chạy setup-translation.bat hoặc chọn chỉ phụ đề.');
   const status = $('#translation-status');
   let source = assets.find(a => a.id === asset.value);

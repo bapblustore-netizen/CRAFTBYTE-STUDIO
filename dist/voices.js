@@ -13,17 +13,18 @@ function voiceOptions(selected, silentLabel) {
 function voicePicker(label, selected, silentLabel) {
   return `<div class="field full" data-voice-picker><label class="field"><span>${esc(label)}</span>
   <select name="voice" data-silent="${esc(silentLabel||'')}">${voiceOptions(selected,silentLabel)}</select></label>
-  <div class="buttons">${button('Nạp giọng ElevenLabs','sync-voices','small','type="button"')}
+  <div class="buttons">
   ${button('Nghe mẫu ElevenLabs','voice-sample','small','type="button"')}</div></div>`;
 }
 actions['sync-voices'] = async () => {
   if (!requireLocal()) return;
-  if (!health.elevenlabs) throw new Error('Thêm ELEVENLABS_API_KEY vào .env rồi mở lại Studio. Hoài My và Nam Minh dùng được qua Edge.');
+  if (!health.elevenlabs) throw new Error('Lưu khóa ElevenLabs trong Cài đặt. Hoài My và Nam Minh dùng được qua Edge.');
   const data = await api('/voices/elevenlabs/sync','POST');
   health.voices = data.voices;
   for (const el of document.querySelectorAll('[data-voice-picker] select')) {
     el.innerHTML = voiceOptions(el.value,el.dataset.silent);
   }
+  if($('#voice-count'))$('#voice-count').textContent=data.voices.length+' giọng đã nạp';
   toast('Đã nạp '+data.voices.length+' giọng từ ElevenLabs.');
 };
 actions['voice-sample'] = () => {

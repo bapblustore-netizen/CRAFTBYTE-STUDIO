@@ -15,7 +15,7 @@ BASE = "https://api.elevenlabs.io"
 def headers():
     key = os.getenv("ELEVENLABS_API_KEY", "").strip()
     if not key:
-        raise ValueError("Điền ELEVENLABS_API_KEY vào .env trên máy và mở lại Studio.")
+        raise ValueError("Lưu khóa ElevenLabs trong Cài đặt.")
     return {"xi-api-key": key}
 
 def check_voice(voice):

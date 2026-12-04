@@ -18,7 +18,7 @@ def configured(name):
 def openai_script(prompt):
     key, model = os.getenv('OPENAI_API_KEY'), os.getenv('OPENAI_TEXT_MODEL')
     if not key or not model:
-        raise ValueError('Điền OPENAI_API_KEY và OPENAI_TEXT_MODEL trong .env, rồi khởi động lại.')
+        raise ValueError('Lưu khóa và model OpenAI trong Cài đặt.')
     schema = {'type':'object','properties':{'scenes':{'type':'array','minItems':1,'maxItems':20,'items':{
         'type':'object','properties':{'title':{'type':'string'},'text':{'type':'string'},'duration':{'type':'number'}},
         'required':['title','text','duration'],'additionalProperties':False}}},'required':['scenes'],'additionalProperties':False}
@@ -105,7 +105,7 @@ class Muse2API(MuseAPI):
 
     def __init__(self):
         if os.getenv('MUSE_PROVIDER') != 'muse2api' or not configured('MUSE2API_KEY'):
-            raise ValueError('Bật MUSE_PROVIDER=muse2api và điền MUSE2API_KEY trong .env.')
+            raise ValueError('Chọn muse2api và lưu khóa trong Cài đặt → Muse.')
         self.headers = {'Authorization': 'Bearer ' + os.environ['MUSE2API_KEY'].strip()}
 
     def upload(self, path, email):
