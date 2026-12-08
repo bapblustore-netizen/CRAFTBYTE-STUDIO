@@ -12,6 +12,50 @@ from integrations import FacebookAPI
 from media import probe
 
 
+def project_caption_parts(project):
+    """Copy from the rendered project snapshot, preserving an explicit link footer."""
+    fields = project.get("fields") or {}
+    affiliate = (fields.get("Link affiliate") or "").strip()
+    link = affiliate or (fields.get("Link sản phẩm") or "").strip() or (fields.get("URL nguồn") or "").strip()
+    body = "\n".join(text for text in [project.get("title", "").strip(),
+                     *((scene.get("text") or "").strip() for scene in project.get("scenes", []))] if text)
+    footer = "\n".join(text for text in [link, "Có liên kết tiếp thị." if affiliate else ""] if text)
+    return body, footer
+
+
+def caption_limit(channel, publication=None):
+    if channel == "facebook":
+        return 5000 if publication == "long" else 2200
+    if channel == "youtube":
+        return 5000
+    if channel == "zalo":
+        return 300 if publication else 2000
+    return None
+
+
+def fit_caption(body, footer, limit=None):
+    """Shorten narration, never a product URL or its affiliate disclosure."""
+    body, footer = body.strip(), footer.strip()
+    caption = "\n".join(part for part in (body, footer) if part)
+    if limit is None or len(caption) <= limit:
+        return caption
+    if len(footer) > limit:
+        raise DeliveryRejected(f"Liên kết và ghi chú vượt giới hạn {limit} ký tự của kênh. Rút gọn liên kết trước khi gửi.")
+    available = limit - len(footer) - (1 if footer else 0)
+    shortened = body[:max(0, available - 1)].rstrip() + "…" if available > 0 else ""
+    return "\n".join(part for part in (shortened, footer) if part)
+
+
+def destination_caption(run, channel):
+    limit = caption_limit(channel, run.get("publication"))
+    if "caption_body" in run and "caption_footer" in run:
+        return fit_caption(run["caption_body"], run["caption_footer"], limit)
+    caption = run.get("caption", "").strip()
+    if limit is not None and len(caption) > limit:
+        raise DeliveryRejected(f"Nội dung cho {channel} vượt {limit} ký tự. Rút gọn mô tả trước khi gửi; giữ nguyên liên kết và ghi chú tiếp thị.")
+    return caption
+
+
 class Publication(BaseModel):
     request_id: uuid.UUID
     source: Literal["local", "muse", "asset"]
@@ -51,6 +95,8 @@ def publication_run(s, body):
                created=s.now(), page_id=os.getenv("FACEBOOK_PAGE_ID",""),
                profile={"visibility":body.visibility, "ai_generated":body.ai_generated, "publication":mode, "targets":targets},
                results={k:{"status":"waiting"} for k in targets})
+    for target in targets:
+        destination_caption(run, target)
     path = s.AUTOMATION.source_path(run)
     if path.suffix.lower() != ".mp4" or not path.is_file():
         raise ValueError("Chọn một tệp MP4 đã sẵn sàng.")
@@ -96,10 +142,11 @@ def facebook_status(run, video_id):
     publishing = status.get("publishing_phase", {})
     if publishing.get("publish_status") == "published":
         return {"status":"published", "message":"Facebook xác nhận video đã được đăng trên Page."}
-    if status.get("video_status") == "error":
+    if status.get("video_status") == "error" or any(status.get(phase, {}).get("status") == "error"
+                                                    for phase in ("uploading_phase", "processing_phase", "publishing_phase")):
         return {"status":"review", "message":"Facebook báo lỗi. Kiểm tra video trong Meta Business Suite."}
     if status.get("video_status") == "ready":
-        return {"status":"ready", "message":"Facebook đã xử lý xong video. Xem bài trên Page."}
+        return {"status":"processing", "message":"Facebook đã xử lý xong video; đang chờ xác nhận đăng trên Page."}
     return {"status":"processing", "message":"Đang chờ Facebook xử lý video."}
 
 
@@ -131,6 +178,14 @@ def zalo_data(response):
     return payload["data"]
 
 
+def zalo_article_status(token):
+    data = zalo_data(httpx.post(ZALO_API + "verify", headers={"access_token": os.environ["ZALO_OA_TOKEN"]},
+                               json={"token": token}, timeout=20))
+    if data.get("id"):
+        return {"status": "published", "remote_id": data["id"], "message": "Zalo OA đã xác nhận bài viết."}
+    return {"status": "processing", "message": "Zalo OA đã tiếp nhận; đang chờ xác nhận bài viết."}
+
+
 def upload_zalo_video(path):
     with path.open("rb") as stream:
         data = zalo_data(httpx.post(ZALO_API+"upload_video/preparevideo",
@@ -157,7 +212,7 @@ def advance_zalo(run, result, persist):
     # Persist the transition before the single externally visible creation call.
     result.update(status="sending", message="Đang tạo bài video trên Zalo OA.")
     persist()
-    payload = {"type":"video","title":run["title"][:150],"description":(run["caption"] or run["title"])[:300],
+    payload = {"type":"video","title":run["title"][:150],"description":destination_caption(run, "zalo") or run["title"][:300],
                "avatar":os.environ["ZALO_COVER_URL"],"video_id":data["video_id"],"status":"show","comment":"show"}
     article = zalo_data(httpx.post(ZALO_API+"create",headers=headers,json=payload,timeout=30))
     result.update(status="zalo_verify", operation=article["token"], polls=0, message="Zalo OA đang tạo bài video.")

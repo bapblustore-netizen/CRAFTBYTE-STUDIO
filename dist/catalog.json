@@ -244,16 +244,19 @@
   },
   {
     "id": "flow",
-    "title": "Flow · Kịch bản",
-    "headline": "Từ ý tưởng đến từng cảnh quay.",
+    "title": "Google Flow · Clip chuyển động",
+    "headline": "Chuẩn bị cảnh. Nhận lại clip thật.",
     "group": "creative",
-    "icon": "pen",
-    "description": "Viết dàn ý, tạo kịch bản theo mẫu hoặc dùng Gemini, chỉnh và xuất JSON.",
+    "icon": "film",
+    "description": "Lưu ảnh và prompt, tạo clip trong tài khoản Google Flow rồi nhập MP4 để tiếp tục hậu kỳ.",
     "fields": [
       "Tên kịch bản",
-      "Ý tưởng"
+      "Ý tưởng",
+      "Prompt chuyển động",
+      "URL dự án Google Flow",
+      "Ghi chú lần thử"
     ],
-    "engine": "slideshow"
+    "engine": "planning"
   },
   {
     "id": "lipsync",

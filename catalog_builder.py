@@ -20,7 +20,7 @@ items=[
 ('projects','Truyện → Video','Mang câu chuyện lên màn hình.','video','book','Nhập nội dung truyện, chia thành cảnh và dựng video có lời dẫn.',['Tên truyện','Nội dung truyện'],'slideshow'),
 ('clip','Cắt video','Giữ lại khoảnh khắc đáng xem.','video','scissors','Cắt chính xác một đoạn video từ thời gian bắt đầu và kết thúc.',['Tên clip','Bắt đầu (giây)','Kết thúc (giây)'],'trim'),
 ('editor','Trình dựng video','Từng cảnh, theo cách của bạn.','video','film','Biên tập storyboard, thay đổi thứ tự và thời lượng của từng cảnh.',['Tên dự án','Nội dung'],'slideshow'),
-('flow','Flow · Kịch bản','Từ ý tưởng đến từng cảnh quay.','creative','pen','Viết dàn ý, tạo kịch bản theo mẫu hoặc dùng Gemini, chỉnh và xuất JSON.',['Tên kịch bản','Ý tưởng'],'slideshow'),
+('flow','Google Flow · Clip chuyển động','Chuẩn bị cảnh. Nhận lại clip thật.','creative','film','Lưu ảnh và prompt, tạo clip trong tài khoản Google Flow rồi nhập MP4 để tiếp tục hậu kỳ.',['Tên kịch bản','Ý tưởng','Prompt chuyển động','URL dự án Google Flow','Ghi chú lần thử'],'planning'),
 ('lipsync','Lip Sync','Chuẩn bị lời và hình đồng bộ.','creative','smile','Lưu chân dung, lời thoại và cấu hình dự án lip sync. Cần bổ sung adapter tạo video.',['Tên dự án','Lời thoại'],'external'),
 ('video-style','Phong cách video','Dấu ấn riêng trên mỗi khung hình.','creative','palette','Lưu màu nhấn, tỉ lệ và phong cách chữ cho dự án mới.',['Tên phong cách','Mô tả'],'style'),
 ('channels','Kênh & Lịch đăng','Một nơi để lên kế hoạch.','automation','calendar','Lưu kênh, chủ đề và lịch đăng thủ công; xuất lịch ICS.',['Tên kênh','Chủ đề','URL kênh'],'channel')]

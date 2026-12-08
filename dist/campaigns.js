@@ -2,9 +2,21 @@ const channelNames={facebook:'Facebook Page · Reel',youtube:'YouTube · video',
 const campaignLabels={queued:'Chờ chạy',preparing:'Đang đọc sản phẩm và viết kịch bản',rendering:'Đang tạo video',distributing:'Đang gửi đến các kênh',partial:'Còn kênh cần theo dõi',finished:'Đã xử lý xong',failed:'Chạy thất bại',waiting:'Chờ video',sending:'Đang gửi',review:'Cần đối chiếu',needs_review:'Cần đối chiếu',published:'Đã đăng'};
 let campaignTimer, campaignRequest;
 let campaignProfileReady=false, campaignProductSequence=0;
-let campaignLoadedScript='template';
+let campaignLoadedProfile=null;
 let campaignProductState={url:'',product:null,project:null,error:null,warnings:[],busy:''};
 const campaignProductFields={title:'Tên sản phẩm',images:'Ảnh sản phẩm',description:'Mô tả',price:'Giá',currency:'Đơn vị tiền',variants:'Phân loại sản phẩm'};
+function campaignFormProfile(form){
+ const profile={};
+ for(const key of ['script','engine','voice','visibility','folder','muse_account'])profile[key]=form.elements[key].value;
+ profile.rotate=Boolean(form.elements.rotate.checked);
+ profile.targets=Array.from(form.querySelectorAll('[name="targets"]')).filter(input=>input.checked).map(input=>input.value);
+ return profile;
+}
+function campaignProfileSignature(profile){
+ if(!profile)return '';
+ return JSON.stringify({script:profile.script,engine:profile.engine,voice:profile.voice,visibility:profile.visibility,
+  folder:profile.folder,muse_account:profile.muse_account,rotate:Boolean(profile.rotate),targets:[...(profile.targets||[])].sort()});
+}
 function campaignProductUrl(value,image=false){
  if(typeof value!=='string'||!value)return '';
  try{
@@ -92,9 +104,13 @@ function channelResult(run, channel, result) {
  const settled=['partial','finished'].includes(run.status) && run.output;
  if (settled && channel==='tiktok' && result.remote_id && ['review','needs_review','processing','inbox'].includes(result.status)) {
    controls.push(button('Kiểm tra trạng thái TikTok','check-tiktok','small',attrs));
- } else if (settled && (channel==='youtube' || (channel==='facebook' && run.publication==='long')) && result.remote_id && ['uploaded','processing','review'].includes(result.status)) {
+   if(result.status==='inbox')controls.push(button('Sao chép caption để đăng','copy-publication','small','data-copy-text="'+esc(run.caption||run.title||'')+'"'));
+ } else if (settled && (channel==='youtube' || (channel==='facebook' && run.publication==='long')) && result.remote_id && ['uploaded','processing','review',...(channel==='facebook'?['ready']:[])].includes(result.status)) {
    controls.push(button('Kiểm tra trên '+esc(name),'check-publication','small',attrs));
    if (result.status==='review') controls.push(button('Đối chiếu '+esc(name),'review-channel','small',attrs));
+ } else if (settled && channel==='zalo' && !run.publication && result.remote_id && ['accepted','processing','review'].includes(result.status)) {
+   controls.push(button('Kiểm tra trên Zalo OA','check-publication','small',attrs));
+   if(result.status==='review')controls.push(button('Đối chiếu Zalo OA','review-channel','small',attrs));
  } else if (settled && channel==='zalo' && result.status==='zalo_paused') {
    controls.push(button('Kiểm tra trên Zalo OA','check-publication','small',attrs));
  } else if (channel==='zalo_creator' && result.status==='manual') {
@@ -124,7 +140,7 @@ async function loadCampaigns(){
  clearTimeout(campaignTimer);
  if(!local){$('#campaign-summary').textContent='Chưa kết nối máy chủ Studio. Mở bản có backend để đọc link, lưu ảnh và dựng video.';updateCampaignProduct();return;}
  const data=await api('/campaigns');const f=$('#campaign-profile');if(!f)return;
- campaignLoadedScript=data.profile.script;
+ campaignLoadedProfile=structuredClone(data.profile);
  f.elements.voice.innerHTML=voiceOptions(data.profile.voice,'Không lồng tiếng');
  for(const key of ['script','engine','voice','visibility','folder','muse_account'])f.elements[key].value=data.profile[key];
  f.elements.rotate.checked=data.profile.rotate;
@@ -138,8 +154,8 @@ async function loadCampaigns(){
  campaignTimer=setTimeout(()=>poll().catch(()=>{}),5000);
 }
 actions['save-campaign-profile']=async()=>{
- if(!requireLocal())return;const f=new FormData($('#campaign-profile'));
- await api('/campaigns/profile','PUT',{...Object.fromEntries(f),targets:f.getAll('targets'),rotate:f.has('rotate')});
+ if(!requireLocal())return;
+ await api('/campaigns/profile','PUT',campaignFormProfile($('#campaign-profile')));
  await loadCampaigns();toast('Đã lưu cấu hình cho lần chạy tiếp theo.');
 };
 document.addEventListener('input',event=>{
@@ -190,8 +206,9 @@ actions['launch-campaign']=async()=>{
  const url=form.elements.url.value.trim();
  try{
   const profile=$('#campaign-profile');
-  if(profile&&profile.elements.script.value!==campaignLoadedScript)throw new Error('Chế độ kịch bản vừa thay đổi. Bấm Lưu cấu hình trước khi chạy để áp dụng lựa chọn này.');
-  if(!campaignRequest||campaignRequest.url!==url)campaignRequest={url,request_id:uid()};
+  if(!campaignProfileReady||!campaignLoadedProfile)throw new Error('Chờ tải cấu hình quy trình trước khi chạy.');
+  if(profile&&campaignProfileSignature(campaignFormProfile(profile))!==campaignProfileSignature(campaignLoadedProfile))throw new Error('Cấu hình kịch bản, video hoặc kênh nhận vừa thay đổi. Bấm Lưu cấu hình trước khi chạy để áp dụng lựa chọn này.');
+  if(!campaignRequest||campaignRequest.url!==url||campaignProfileSignature(campaignRequest.expected_profile)!==campaignProfileSignature(campaignLoadedProfile))campaignRequest={url,request_id:uid(),expected_targets:[...campaignLoadedProfile.targets],expected_profile:structuredClone(campaignLoadedProfile)};
   await api('/campaigns','POST',campaignRequest);campaignRequest=null;await loadCampaigns();toast('Đã tiếp nhận link. Có thể theo dõi ở Lịch sử chạy.');
  }catch(e){if(error){error.hidden=false;error.textContent=e.message||'Không thể chạy quy trình. Vui lòng thử lại.';}else throw e;}
 };
@@ -206,6 +223,7 @@ async function loadProjectCampaigns(){
  if (!panel.isConnected) return;
  const targets=data.profile.targets;
  panel.dataset.targets=JSON.stringify(targets);
+ panel.dataset.profile=JSON.stringify(data.profile);
  panel.querySelector('[data-target-summary]').textContent=targets.length ?
    'Sau khi dựng, Studio sẽ gửi đến '+targets.map(k=>channelNames[k]).join(', ')+'.' : 'Chỉ dựng video. Bạn có thể chọn kênh nhận trước khi chạy.';
  panel.querySelector('[data-action="launch-project-campaign"]').disabled=data.runs.some(r=>['queued','preparing','rendering','distributing'].includes(r.status));
@@ -222,7 +240,8 @@ actions['launch-project-campaign']=async()=>{
  if (!panel || panel.dataset.project!==draft.id || !panel.dataset.targets) return;
  const project=await saveDraft(true);
  if (projectCampaignRequest?.project_id!==project.id) projectCampaignRequest={project_id:project.id,request_id:uid()};
- await api('/campaigns','POST',{...projectCampaignRequest,expected_targets:JSON.parse(panel.dataset.targets)});
+ await api('/campaigns','POST',{...projectCampaignRequest,expected_targets:JSON.parse(panel.dataset.targets),
+  ...(panel.dataset.profile?{expected_profile:JSON.parse(panel.dataset.profile)}:{})});
  projectCampaignRequest=null;
  await refreshRunHistory();
  toast('Đã xếp hàng video cho dự án này.');

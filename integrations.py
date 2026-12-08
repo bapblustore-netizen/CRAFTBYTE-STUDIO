@@ -1,11 +1,13 @@
 """Documented provider adapters. Secrets remain in the server environment."""
 import base64
+import io
 import json
 import os
 import re
 from pathlib import Path
 from urllib.parse import quote, urlparse
 import httpx
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 class ProviderError(ValueError):
     def __init__(self, message, status=0, quota_until=None, uncertain=False):
@@ -83,9 +85,19 @@ class MuseAPI:
         return data
     def accounts(self): return self.request('GET','accounts')
     def upload(self,path,email):
-        with Path(path).open('rb') as f:
-            # API expects raw bytes, NOT multipart. Images are normalized JPEG locally.
-            return self._upload(f.read(),email)
+        # Linked AI outputs may be PNG even though ordinary uploads are JPEG.
+        # Keep the bytes consistent with this adapter's JPEG content type.
+        try:
+            with Image.open(path) as image:
+                if image.format == 'JPEG':
+                    data = Path(path).read_bytes()
+                else:
+                    buffer = io.BytesIO()
+                    ImageOps.exif_transpose(image).convert('RGB').save(buffer, format='JPEG', quality=92)
+                    data = buffer.getvalue()
+        except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as ex:
+            raise ProviderError('Ảnh tham chiếu không hợp lệ.') from ex
+        return self._upload(data,email)
     def _upload(self,data,email):
         headers={**self.headers,'Content-Type':'image/jpeg'}
         try:
