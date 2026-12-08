@@ -1,23 +1,137 @@
 """Campaign entrypoint, real local MP4, partial delivery and click deduplication."""
 import os
+import io
 import tempfile
 import unittest
 import uuid
 import sys
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 tmp=tempfile.TemporaryDirectory()
 os.environ["CRAFTBYTE_DATA_DIR"]=tmp.name
 from fastapi.testclient import TestClient
+from PIL import Image
 import server
+from campaigns import Campaigns, Profile
+
+class CampaignCopyTest(unittest.TestCase):
+    """Product links must not become affiliate claims during campaign creation."""
+
+    def prepare(self, fields, *, url="https://s.shopee.vn/example", script="template", engine="local", scenes=None, expected_status="rendering", input_project=False, missing_image=False):
+        picture=Path(tmp.name)/"saved-campaign-image.png"
+        Image.new("RGB",(20,30),"orange").save(picture,"PNG")
+        storage=SimpleNamespace(
+            Project=server.Project, JobRequest=server.JobRequest,
+            save_project=Mock(side_effect=lambda p:p.model_dump(mode="json")),
+            enqueue_project=Mock(return_value={"id":str(uuid.uuid4())}),
+            asset_path=Mock(return_value=picture.with_name("missing-campaign-image.png") if missing_image else picture),
+            put=Mock(), now=lambda:"2026-12-08T00:00:00+00:00",
+        )
+        campaigns=Campaigns(storage)
+        self.addCleanup(campaigns.pool.shutdown,wait=True)
+        run={"id":str(uuid.uuid4()),"url":url,"profile":Profile(script=script,engine=engine).model_dump()}
+        source={"title":"Hộp đựng thực phẩm","fields":fields,
+                "scenes":scenes if scenes is not None else [{"image_id":"product-image"}],"image_id":"product-image"}
+        if input_project:
+            source["id"]=str(uuid.uuid4())
+            run["input_project"]=source
+        with patch("campaigns.resolve",return_value=source) as resolver, patch("integrations.openai_script",return_value={
+            "scenes":[{"title":"Sản phẩm","text":"Xem kích thước trước khi chọn.","duration":5}]
+        }) as writer:
+            campaigns.prepare(run)
+        if input_project:
+            resolver.assert_not_called()
+        self.assertEqual(run["status"],expected_status,run.get("message"))
+        return run,storage,writer
+
+    def test_ordinary_product_link_keeps_source_without_affiliate_claim(self):
+        canonical="https://shopee.vn/product/123/456"
+        product_link=canonical+"?utm_source=bapblustore"
+        fields={"URL nguồn":canonical,"Link sản phẩm":product_link}
+        run,storage,_=self.prepare(fields)
+        saved=storage.save_project.call_args.args[0]
+        self.assertEqual(saved.fields,fields)
+        self.assertNotIn("Link affiliate",saved.fields)
+        self.assertEqual(run["caption"].splitlines()[-1],product_link)
+        self.assertNotIn("Có liên kết tiếp thị.",run["caption"])
+
+    def test_explicit_affiliate_link_preserves_product_and_disclosure(self):
+        canonical="https://shopee.vn/product/123/456"
+        affiliate="https://s.shopee.vn/explicit-affiliate"
+        fields={"URL nguồn":canonical,"Link sản phẩm":canonical,"Link affiliate":affiliate}
+        run,storage,_=self.prepare(fields,url=canonical)
+        self.assertEqual(storage.save_project.call_args.args[0].fields,fields)
+        self.assertEqual(run["caption"].splitlines()[-2:],[affiliate,"Có liên kết tiếp thị."])
+
+    def test_blank_affiliate_uses_source_and_neutral_provider_prompts(self):
+        canonical="https://shopee.vn/product/123/456"
+        fields={"URL nguồn":canonical,"Link sản phẩm":"   ","Link affiliate":"   "}
+        run,storage,writer=self.prepare(fields,script="openai",engine="muse")
+        self.assertEqual(run["caption"].splitlines()[-1],canonical)
+        self.assertNotIn("Có liên kết tiếp thị.",run["caption"])
+        self.assertNotIn("cảnh affiliate",writer.call_args.args[0])
+        muse_job=next(call.args[1] for call in storage.put.call_args_list if call.args[0]=="muse_jobs")
+        self.assertNotIn("video affiliate",muse_job["prompt"])
+
+    def test_unclassified_short_link_is_not_assumed_affiliate(self):
+        short_link="https://s.shopee.vn/not-classified"
+        run,storage,_=self.prepare({},url=short_link)
+        self.assertEqual(storage.save_project.call_args.args[0].fields,{})
+        self.assertEqual(run["caption"].splitlines()[-1],short_link)
+        self.assertNotIn("Có liên kết tiếp thị.",run["caption"])
+
+    def test_saved_script_preserves_authored_scenes_and_image_choices(self):
+        scenes=[
+            {"title":"Mở đầu đã sửa","text":"Lời thoại đầu tiên đã duyệt.","duration":3.5,"image_id":"second-image"},
+            {"title":"Thẻ chữ ở giữa","text":"Thông tin đã kiểm tra trên nhãn.","duration":7,"image_id":"first-image"},
+            {"title":"Kết thúc","text":"Xem chi tiết sản phẩm tại nơi bán.","duration":4.25,"image_id":""},
+        ]
+        original=[dict(scene) for scene in scenes]
+        url="https://shopee.vn/product/123/456"
+        run,storage,writer=self.prepare({"URL nguồn":url},script="saved",scenes=scenes,input_project=True)
+        saved=storage.enqueue_project.call_args.args[0]
+        self.assertEqual(saved["scenes"],original)
+        self.assertEqual(saved["image_id"],"product-image")
+        self.assertEqual(saved["id"],run["input_project"]["id"])
+        storage.save_project.assert_not_called()
+        self.assertEqual({call.args for call in storage.asset_path.call_args_list},{("product-image","image"),("second-image","image"),("first-image","image")})
+        self.assertEqual(scenes,original,"Preparing must not mutate the saved source scenes")
+        writer.assert_not_called()
+        storage.enqueue_project.assert_called_once()
+        self.assertEqual(run["caption"].splitlines(),["Hộp đựng thực phẩm",*(scene["text"] for scene in original),url])
+
+    def test_saved_script_requires_authored_content_without_rendering(self):
+        for scenes in ([],[{"image_id":"product-image"}],[{"title":"  ","text":"\n\t","duration":5,"image_id":"product-image"}],
+                       [{"title":"Ảnh 1","text":"Điền nội dung đã kiểm chứng cho ảnh sản phẩm này.","duration":5,"image_id":"product-image"}]):
+            with self.subTest(scenes=scenes):
+                run,storage,writer=self.prepare({},script="saved",scenes=scenes,expected_status="failed")
+                self.assertIn("soạn nội dung cảnh và lưu",run["message"])
+                storage.save_project.assert_not_called()
+                storage.enqueue_project.assert_not_called()
+                writer.assert_not_called()
+
+    def test_saved_project_missing_image_fails_before_rendering(self):
+        scene={"title":"Cảnh đã duyệt","text":"Nội dung đã duyệt.","duration":5,"image_id":"missing-image"}
+        run,storage,writer=self.prepare({},script="saved",scenes=[scene],input_project=True,missing_image=True,expected_status="failed")
+        self.assertIn("chọn lại ảnh và lưu",run["message"])
+        storage.enqueue_project.assert_not_called()
+        storage.save_project.assert_not_called()
+        writer.assert_not_called()
 
 class CampaignTest(unittest.TestCase):
     def test_one_link(self):
         url="https://shopee.vn/product/123/456"
         with TestClient(server.app) as client, patch.dict(os.environ,DRIVE_ACCESS_TOKEN="test",YOUTUBE_ACCESS_TOKEN="test"):
             server.AUTOMATION.stop.set()
-            project=server.Project(id=uuid.uuid4(),studio="product",title="Sản phẩm thử",fields={"URL nguồn":url})
+            picture=io.BytesIO()
+            Image.new("RGB",(200,300),"#776633").save(picture,"PNG")
+            uploaded=client.post("/api/assets",files={"file":("campaign-product.png",picture.getvalue(),"image/png")})
+            self.assertEqual(uploaded.status_code,200,uploaded.text)
+            image_id=uploaded.json()["id"]
+            project=server.Project(id=uuid.uuid4(),studio="product",title="Sản phẩm thử",fields={"URL nguồn":url},
+                                   image_id=image_id,scenes=[server.Scene(title="Sản phẩm thử",image_id=image_id)])
             server.save_project(project)
             self.assertEqual(client.put("/api/campaigns/profile",json={"targets":["drive","youtube"]}).status_code,200)
             req={"url":url,"request_id":str(uuid.uuid4())}

@@ -19,7 +19,7 @@ from product_input import resolve, valid
 
 class Profile(BaseModel):
     targets: list[Literal["facebook","youtube","tiktok","zalo","drive"]]=Field(default_factory=list,max_length=5)
-    script: Literal["template","openai"]="template"
+    script: Literal["template","openai","saved"]="template"
     engine: Literal["local","muse"]="local"
     voice: Voice="none"
     visibility: Literal["private","unlisted","public"]="private"
@@ -97,7 +97,7 @@ class Campaigns:
                 source = self.s.get("projects", str(body.project_id))
                 if source["studio"] != "product" or link:
                     raise HTTPException(400, "Chọn một dự án sản phẩm Shopee.")
-                link = source["fields"].get("URL nguồn") or source["fields"].get("Link affiliate") or ""
+                link = source["fields"].get("URL nguồn") or source["fields"].get("Link sản phẩm") or source["fields"].get("Link affiliate") or ""
             try: supported=valid(link)
             except ValueError:supported=False
             if not supported:raise HTTPException(400,"Nhập link sản phẩm Shopee Việt Nam.")
@@ -224,34 +224,55 @@ class Campaigns:
         try:
             source=run.get("input_project") or resolve(self.s,run["url"])
             title=source["title"]
-            fields={**source["fields"],"Link affiliate":source["fields"].get("Link affiliate") or run["url"]}
+            # An ordinary product URL does not establish an affiliate relationship.
+            fields=dict(source["fields"])
+            affiliate_link=(fields.get("Link affiliate") or "").strip()
+            product_link=(fields.get("Link sản phẩm") or "").strip() or (fields.get("URL nguồn") or "").strip() or run["url"].strip()
+            destination_link=affiliate_link or product_link
             profile=run["profile"]
             images=[x["image_id"] for x in source["scenes"] if x.get("image_id")] or [source.get("image_id","")]
-            details = [title, fields.get("Điểm nổi bật") or fields.get("Giá hiển thị") or "Xem các góc chụp sản phẩm.",
-                       "Xem chi tiết sản phẩm tại liên kết trong bài."]
-            source_scenes = source["scenes"] if source.get("id") else []
-            count = len(source_scenes) or max(3, len(images))
-            generated = []
-            if profile["script"] == "openai":
-                from integrations import openai_script
-                prompt = f"Viết đúng {count} cảnh affiliate tiếng Việt theo thứ tự ảnh. Chỉ dùng dữ liệu đã cung cấp, không bịa thông số. Mỗi cảnh có title, text, duration (2–15 giây). " + json.dumps(fields,ensure_ascii=False)
-                generated = openai_script(prompt)["scenes"]
-                if not generated:
-                    raise ValueError("Kịch bản trống.")
-                if not source_scenes:
-                    count = len(generated)
-            scenes = []
-            for i in range(count):
-                original = source_scenes[i] if source_scenes else {}
-                scene = {"title":title[:90], "text":details[min(i,2)][:350], "duration":5}
-                if i < len(generated):
-                    scene.update(generated[i])
-                if original:
-                    scene.update(title=original["title"], duration=original["duration"])
-                    if original["text"].strip() and original["text"] != "Điền nội dung đã kiểm chứng cho ảnh sản phẩm này.":
-                        scene["text"] = original["text"]
-                scene["image_id"] = original.get("image_id") if original else images[i % len(images)]
-                scenes.append(scene)
+            if profile["script"] == "saved":
+                scenes = [dict(scene) for scene in source.get("scenes", [])]
+                if not scenes or any(not (scene.get("text") or "").strip() or scene.get("text", "").strip() == "Điền nội dung đã kiểm chứng cho ảnh sản phẩm này." for scene in scenes):
+                    raise ValueError("Dự án chưa có kịch bản đã lưu. Mở dự án, soạn nội dung cảnh và lưu trước khi chạy.")
+                # URL input is checked by resolve. A selected project's immutable
+                # snapshot bypasses resolve, so validate its actual image files too.
+                if run.get("input_project"):
+                    for image_id in dict.fromkeys([source.get("image_id", ""), *(scene.get("image_id", "") for scene in scenes)]):
+                        if not image_id:
+                            continue
+                        try:
+                            exists = self.s.asset_path(image_id, "image").is_file()
+                        except (ValueError, HTTPException, OSError, KeyError):
+                            exists = False
+                        if not exists:
+                            raise ValueError("Ảnh trong kịch bản đã lưu không còn sẵn sàng. Mở dự án, chọn lại ảnh và lưu trước khi chạy.")
+            else:
+                details = [title, fields.get("Điểm nổi bật") or fields.get("Giá hiển thị") or "Xem các góc chụp sản phẩm.",
+                           "Xem chi tiết sản phẩm tại liên kết trong bài."]
+                source_scenes = source["scenes"] if source.get("id") else []
+                count = len(source_scenes) or max(3, len(images))
+                generated = []
+                if profile["script"] == "openai":
+                    from integrations import openai_script
+                    prompt = f"Viết đúng {count} cảnh giới thiệu sản phẩm bằng tiếng Việt theo thứ tự ảnh. Chỉ dùng dữ liệu đã cung cấp, không bịa thông số hoặc trải nghiệm; không tự suy đoán quan hệ tiếp thị liên kết hoặc hoa hồng. Mỗi cảnh có title, text, duration (2–15 giây). " + json.dumps(fields,ensure_ascii=False)
+                    generated = openai_script(prompt)["scenes"]
+                    if not generated:
+                        raise ValueError("Kịch bản trống.")
+                    if not source_scenes:
+                        count = len(generated)
+                scenes = []
+                for i in range(count):
+                    original = source_scenes[i] if source_scenes else {}
+                    scene = {"title":title[:90], "text":details[min(i,2)][:350], "duration":5}
+                    if i < len(generated):
+                        scene.update(generated[i])
+                    if original:
+                        scene.update(title=original["title"], duration=original["duration"])
+                        if original["text"].strip() and original["text"] != "Điền nội dung đã kiểm chứng cho ảnh sản phẩm này.":
+                            scene["text"] = original["text"]
+                    scene["image_id"] = original.get("image_id") if original else images[i % len(images)]
+                    scenes.append(scene)
             values = {**source, "id":source.get("id") or uuid.uuid4(), "studio":"product", "fields":fields,
                       "scenes":scenes, "voice":profile["voice"] if not source.get("audio_id") else "none"}
             project_model = self.s.Project.model_validate(values)
@@ -263,12 +284,15 @@ class Campaigns:
                 if len(refs) > 9:
                     raise ValueError("Muse hỗ trợ tối đa 9 ảnh tham chiếu. Chọn FFmpeg để dùng toàn bộ ảnh.")
                 job={"id":run["id"],"project_id":project["id"],"title":title,"status":"queued","created":self.s.now(),
-                     "prompt":"Tạo video affiliate dọc 9:16 từ ảnh sản phẩm. "+" ".join(s["text"] for s in scenes),
+                     "prompt":"Tạo video giới thiệu sản phẩm dọc 9:16 từ ảnh sản phẩm. "+" ".join(s["text"] for s in scenes),
                      "refs":refs,"account_id":profile["muse_account"],"rotate":profile["rotate"],
                      "provider":profile.get("muse_provider", "useapi"),"ratio":project["ratio"]}
                 self.s.put("muse_jobs",job)
+            caption=[title,*(s["text"] for s in scenes),destination_link]
+            if affiliate_link:
+                caption.append("Có liên kết tiếp thị.")
             self.update(run,status="rendering",project_id=project["id"],job_id=job["id"],source=profile["engine"],
-                        title=title,caption=title+"\n"+"\n".join(s["text"] for s in scenes)+"\n"+fields["Link affiliate"]+"\nCó liên kết tiếp thị.")
+                        title=title,caption="\n".join(caption))
         except Exception as ex:
             self.update(run,status="failed",message=safe_error(ex))
     def tick(self):
