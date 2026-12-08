@@ -74,7 +74,27 @@ $('#sidebar').classList.remove('open');await updatePipeline();if(current==='vide
 function navigate(id){if(draft&&$('#studio-form'))syncDraft();if(location.hash==='#'+id){current=id;render();}else location.hash=id;}
 function download(name,text,type='application/json'){const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function modal(title,body){$('#modal-body').innerHTML=`<div class="modal-head"><h2>${esc(title)}</h2><button class="icon-button" data-action="close-modal" aria-label="Đóng">×</button></div>${body}`;$('#modal').showModal();}
-async function upload(){if(!local){modal('Tài nguyên trên bản chạy máy',`<p class="muted">Bản xem thử lưu nội dung và kịch bản. Để tải media và dựng video, hãy chạy <code>start.bat</code> trong mã nguồn trên máy của bạn.</p>${button('Đã hiểu','close-modal','primary')}`);return;}const input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png,image/webp,audio/mpeg,audio/wav,audio/mp4,video/mp4,video/webm';input.onchange=async()=>{try{const f=input.files[0];if(!f)return;if(f.size>100*1048576)throw new Error('Giới hạn mỗi file là 100 MB.');toast('Đang tải tài nguyên…');const body=new FormData();body.append('file',f);await api('/assets','POST',body);assets=await api('/assets');if(draft)syncDraft();render();toast('Đã tải tài nguyên. Chọn file trong biểu mẫu dự án.');}catch(e){toast(e.message);}};input.click();}
+async function upload(){
+ if(!local){modal('Tài nguyên trên bản chạy máy',`<p class="muted">Bản xem thử lưu nội dung và kịch bản. Để tải media và dựng video, hãy chạy <code>start.bat</code> trong mã nguồn trên máy của bạn.</p>${button('Đã hiểu','close-modal','primary')}`);return;}
+ if(document.getElementById('studio-asset-upload'))return;
+ const input=document.createElement('input');
+ input.id='studio-asset-upload';input.type='file';input.hidden=true;input.setAttribute('aria-label','Tải tài nguyên');
+ input.accept='image/jpeg,.jfif,image/png,image/webp,audio/mpeg,audio/wav,audio/mp4,video/mp4,video/webm';
+ const cleanup=()=>{input.onchange=null;input.oncancel=null;input.remove();};
+ input.oncancel=cleanup;
+ input.onchange=async()=>{
+  try{
+   const f=input.files[0];if(!f)return;
+   if(f.size>100*1048576)throw new Error('Giới hạn mỗi file là 100 MB.');
+   toast('Đang tải tài nguyên…');
+   const body=new FormData();body.append('file',f);
+   await api('/assets','POST',body);assets=await api('/assets');
+   if(draft)syncDraft();render();toast('Đã tải tài nguyên. Chọn file trong biểu mẫu dự án.');
+  }catch(e){toast(e.message);}finally{cleanup();}
+ };
+ document.body.appendChild(input);
+ try{input.click();}catch(e){cleanup();toast(e.message);}
+}
 function requireLocal(){if(local)return true;modal('Chạy studio trên máy',`<p class="muted">Tác vụ này cần backend Python và FFmpeg. Bạn vẫn có thể lưu, chỉnh kịch bản và xuất JSON tại bản xem thử này.</p><div class="buttons">${button('Xem hướng dẫn','guide','primary')}${button('Đóng','close-modal')}</div>`);return false;}
 async function run(){syncDraft();const s=catalog.find(x=>x.id===draft.studio);if(s.engine==='batch'){const lines=(draft.fields['Danh sách ý tưởng']||'').split('\n').map(x=>x.trim()).filter(Boolean);if(!lines.length)throw new Error('Nhập ít nhất một dòng ý tưởng.');if(lines.length>30)throw new Error('Tối đa 30 dự án mỗi lần.');const input=structuredClone(await saveDraft(true));for(const line of lines){draft=makeDraft('editor');draft.root_id=projectRoot(input);draft.title=line.slice(0,120);draft.fields={'Tên dự án':draft.title,'Nội dung':line};draft.scenes=makeScenes(draft);draft.ratio=input.ratio;if(local)draft=await api('/projects','POST',draft);projects.unshift(structuredClone(draft));}persist();draft=null;navigate('library');toast(`Đã tạo ${lines.length} dự án nháp.`);return;}
 if(['profile','external','channel','style'].includes(s.engine)){await saveDraft();if(s.engine==='style'){prefs={brand:draft.brand,accent:draft.accent,ratio:draft.ratio};persist();toast('Đã lưu phong cách cho dự án mới.');}return;}if(!requireLocal())return;await saveDraft(true);await api('/jobs','POST',{project_id:draft.id});await reloadData();navigate('queue');toast('Đã thêm vào hàng đợi.');}
