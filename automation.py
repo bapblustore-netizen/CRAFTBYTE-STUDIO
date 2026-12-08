@@ -199,7 +199,7 @@ class Automation:
         def overview():
             provider = os.getenv('MUSE_PROVIDER', '')
             key = {'useapi': 'USEAPI_TOKEN', 'muse2api': 'MUSE2API_KEY'}.get(provider)
-            return {'muse_provider': provider if key else '', 'muse_configured': bool(key and os.getenv(key, '').strip()),'facebook_configured':bool(os.getenv('FACEBOOK_PAGE_ID') and os.getenv('FACEBOOK_PAGE_ACCESS_TOKEN')),'page_id':os.getenv('FACEBOOK_PAGE_ID',''),'accounts':s.all_rows('muse_accounts'),'muse_jobs':s.all_rows('muse_jobs'),'publish_jobs':s.all_rows('publish_jobs')}
+            return {'muse_provider': provider if key else '', 'muse_configured': bool(key and os.getenv(key, '').strip()),'facebook_configured':bool(os.getenv('FACEBOOK_PAGE_ID') and os.getenv('FACEBOOK_PAGE_ACCESS_TOKEN')),'page_id':os.getenv('FACEBOOK_PAGE_ID',''),'accounts':s.all_rows('muse_accounts'),'muse_jobs':[s.public_job(job) for job in s.all_rows('muse_jobs')],'publish_jobs':s.all_rows('publish_jobs')}
         @app.post('/api/extension/pairing')
         def pairing():return {'token':self.token_path.read_text(),'base_url':'http://127.0.0.1:8080'}
         @app.post('/api/extension/revoke')
@@ -271,7 +271,7 @@ class Automation:
                     if not body.account_id:raise HTTPException(400,'Chọn tài khoản ưu tiên trước.')
                     s.get('muse_accounts',body.account_id)
                 if sum(j['status'] in {'queued','waiting_quota','submitting','polling','downloading'} for j in s.all_rows('muse_jobs'))>=30:raise HTTPException(429,'Hàng đợi Muse tối đa 30 tác vụ.')
-                return s.put('muse_jobs',{**body.model_dump(mode='json'),'provider':provider,'ratio':p['ratio'],'status':'queued','title':p['title'],'created':s.now(),'message':'Đã xếp hàng','prompt':body.prompt+'\nIn exactly '+p['ratio']+' aspect ratio.'})
+                return s.put('muse_jobs',{**body.model_dump(mode='json'),'provider':provider,'ratio':p['ratio'],'status':'queued','title':p['title'],'created':s.now(),'message':'Đã xếp hàng','prompt':body.prompt+'\nIn exactly '+p['ratio']+' aspect ratio.','snapshot':p,'ai_generated':True})
         @app.post('/api/muse/jobs/{id}/recover')
         def recover_muse(id:uuid.UUID,body:BindJob):
             with self.lock:

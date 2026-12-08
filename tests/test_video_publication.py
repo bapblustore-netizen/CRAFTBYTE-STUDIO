@@ -89,3 +89,53 @@ class VideoPublicationTest(unittest.TestCase):
             checkpoint.assert_called_once_with("draft")
             self.assertEqual(out["status"],"processing")
         self.assertEqual(calls,[(f"bytes 0-{unit-1}/{2*unit+37}",unit),(f"bytes {unit}-{2*unit+36}/{2*unit+37}",unit+37)])
+
+
+class PublicationCopyTest(unittest.TestCase):
+    def test_shortened_captions_keep_complete_product_link_and_disclosure(self):
+        project = {"title":"Sản phẩm", "scenes":[{"text":"Nội dung đã duyệt. " * 18}] * 20,
+                   "fields":{"URL nguồn":"https://shopee.vn/product/1/2", "Link affiliate":"https://s.shopee.vn/explicit-reference"}}
+        body, footer = publication.project_caption_parts(project)
+        self.assertEqual(footer, "https://s.shopee.vn/explicit-reference\nCó liên kết tiếp thị.")
+        for channel, mode, limit in (("facebook",None,2200),("youtube",None,5000),("zalo",None,2000),("zalo","short",300)):
+            with self.subTest(channel=channel, mode=mode):
+                caption = publication.destination_caption({"caption_body":body,"caption_footer":footer,"publication":mode},channel)
+                self.assertLessEqual(len(caption),limit)
+                self.assertTrue(caption.endswith(footer))
+                self.assertIn("…",caption)
+        project["fields"]["Link affiliate"] = " "
+        _, footer = publication.project_caption_parts(project)
+        self.assertEqual(footer,"https://shopee.vn/product/1/2")
+
+    def test_manual_or_oversized_link_is_rejected_without_silent_truncation(self):
+        with self.assertRaisesRegex(ValueError, "2200"):
+            publication.destination_caption({"caption":"a"*2201},"facebook")
+        with self.assertRaisesRegex(ValueError, "Liên kết"):
+            publication.fit_caption("body","https://example.test/"+"x"*300,300)
+        storage = Mock()
+        body = publication.Publication(request_id=uuid.uuid4(),source="asset",job_id=uuid.uuid4(),mode="short",
+                                       targets=["zalo"],title="Sản phẩm",caption="a"*301)
+        with self.assertRaisesRegex(ValueError,"300"):
+            publication.publication_run(storage,body)
+        storage.AUTOMATION.source_path.assert_not_called()
+
+    def test_facebook_processed_video_still_waits_for_publication(self):
+        with patch("video_publication.FacebookAPI") as factory:
+            api = factory.return_value
+            api.page = "123"
+            api.status.return_value = {"status":{"video_status":"ready","publishing_phase":{"publish_status":"pending"}}}
+            self.assertEqual(publication.facebook_status({"page_id":"123"},"video")["status"],"processing")
+            api.status.return_value["status"]["publishing_phase"] = {"status":"error"}
+            self.assertEqual(publication.facebook_status({"page_id":"123"},"video")["status"],"review")
+            api.status.return_value["status"]["publishing_phase"] = {"publish_status":"published"}
+            self.assertEqual(publication.facebook_status({"page_id":"123"},"video")["status"],"published")
+
+    def test_zalo_article_requires_remote_confirmation(self):
+        def response(data):
+            return httpx.Response(200,request=httpx.Request("POST","https://example.test"),json={"error":0,"data":data})
+        with patch.dict(os.environ,ZALO_OA_TOKEN="fixture"), patch("video_publication.httpx.post",side_effect=[response({}),response({"id":"article"})]) as post:
+            self.assertEqual(publication.zalo_article_status("operation")["status"],"processing")
+            result=publication.zalo_article_status("operation")
+            self.assertEqual(result["status"],"published")
+            self.assertEqual(result["remote_id"],"article")
+            self.assertEqual(post.call_args.kwargs["json"],{"token":"operation"})

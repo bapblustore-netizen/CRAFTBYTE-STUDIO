@@ -5,7 +5,7 @@ Trên bản web có backend, mở **Cài đặt → Kết nối AI dùng chung**
 
 Ứng dụng đa studio tiếng Việt, được viết mới sau khi phân tích gói `iCast.rar`. Phong cách giao diện tham khảo Craftbyte: đen ấm, vàng, chữ đậm, viền mảnh và khoảng thở rộng.
 
-**Đây là bản phát triển có 20 màn hình studio và các engine xử lý media cơ bản, không phải bản sao đầy đủ tính năng hoặc mã nguồn khôi phục của iCast.** Các tính năng chưa có đều được ghi rõ; xem [bảng tính năng](docs/FEATURE_MATRIX.md).
+**Đây là bản phát triển có 22 module studio trong danh mục và các engine xử lý media, không phải bản sao đầy đủ tính năng hoặc mã nguồn khôi phục của iCast.** Một số module là hồ sơ/lập kế hoạch hoặc handoff sang dịch vụ ngoài. Xem [bảng tính năng](docs/FEATURE_MATRIX.md) và [kết quả kiểm thử có ngày](docs/VALIDATION.md).
 
 ## Bắt đầu trên Windows
 
@@ -54,10 +54,10 @@ Sao chép `.env.example` thành `.env`, điền các kết nối cần dùng và
 - Không dùng API: nút **Brief cho ChatGPT** tạo nội dung để bạn sao chép; nút **Nhập kịch bản** nhận JSON scenes đã duyệt.
 - Muse: tùy chọn `MUSE_PROVIDER=useapi`, `USEAPI_TOKEN`. **useapi.net là dịch vụ bên thứ ba**. Tự đăng ký tài khoản Muse tại provider trước, sau đó thêm email alias trong studio. Prompt và ảnh chỉ gửi khi bạn bấm tạo video. Không nhập mật khẩu/cookie Muse vào app. Chi tiết [MUSE_AUDIT](docs/MUSE_AUDIT.md).
 - Muse tự host: chạy [muse2api](https://github.com/czg86389-hub/muse2api) trên cùng máy. Với Docker Compose, đổi cổng công bố thành `127.0.0.1:18610:18610`. Thêm tài khoản trong trang quản trị `http://127.0.0.1:18610/admin`. Trong `.env` của Studio, đặt `MUSE_PROVIDER=muse2api` và `MUSE2API_KEY` bằng API key của dịch vụ tự host, rồi chạy lại `start.bat`. Dùng **Muse Studio** hoặc **Một link · Đa nền tảng**. muse2api chọn tài khoản trong danh sách riêng của nó.
-- Facebook: `FACEBOOK_PAGE_ID`, `FACEBOOK_PAGE_ACCESS_TOKEN`, `FACEBOOK_GRAPH_VERSION=v27.0`. Cần Meta app, quyền Page phù hợp (pages_manage_posts, pages_read_engagement; pages_show_list để lấy danh sách Page) và quyền tạo nội dung. App review/quyền truy cập tùy trường hợp. Chưa có OAuth UI; token hết hạn phải cập nhật .env.
+- Facebook: `FACEBOOK_PAGE_ID`, `FACEBOOK_PAGE_ACCESS_TOKEN`, `FACEBOOK_GRAPH_VERSION=v27.0`. Cần Meta app, quyền Page phù hợp (pages_manage_posts, pages_read_engagement; pages_show_list để lấy danh sách Page) và quyền tạo nội dung. App review/quyền truy cập tùy trường hợp. Chưa có OAuth UI/refresh tự động; token hết hạn phải cập nhật trong cài đặt máy chủ hoặc `.env` theo nguồn cấu hình đang dùng.
 - Gemini: `GEMINI_API_KEY` và model vẫn là lựa chọn tạo ảnh/viết nội dung riêng; OpenAI lỗi không tự chuyển sang Gemini.
 
-**Chưa kiểm thử các lời gọi AI/Muse/Facebook bằng tài khoản thật.** Đã kiểm thử offline trạng thái, lỗi mạng/quota, approval, tải lại không tạo video mới. Xem [VALIDATION](docs/VALIDATION.md) và [phân tích kỹ thuật](docs/REVERSE_ENGINEERING.md).
+**Test adapter dùng mock không chứng minh đã kết nối tài khoản thật.** Đã kiểm thử offline trạng thái, lỗi mạng/quota, approval, tải lại không tạo video mới. Kết quả VPS/Google Flow và phần còn bị chặn được ghi có ngày trong tài liệu kiểm thử. Xem [VALIDATION](docs/VALIDATION.md) và [phân tích kỹ thuật](docs/REVERSE_ENGINEERING.md).
 
 Để xuất giọng Edge TTS:
 
@@ -65,7 +65,7 @@ Sao chép `.env.example` thành `.env`, điền các kết nối cần dùng và
 .venv\Scripts\python.exe -m pip install -r requirements-voice.txt
 ```
 
-Cần mạng và dịch vụ Edge khả dụng. Có giọng Hoài My/Nam Minh. “Nghe thử lời thoại” sử dụng SpeechSynthesis của trình duyệt; giọng này khác file Edge TTS xuất ra. Không có kiểm thử dịch vụ Edge trực tiếp trong môi trường xây dựng này. Khi dựng video bằng TTS, cảnh tự kéo dài để không cắt mất lời đọc; SRT dùng thời gian thực đó.
+Cần mạng và dịch vụ Edge khả dụng. Có giọng Hoài My/Nam Minh. “Nghe thử lời thoại” sử dụng SpeechSynthesis của trình duyệt; giọng này khác file Edge TTS xuất ra. Lần tạo giọng trên VPS ngày 08/12/2026 chưa thành công; xem [VALIDATION](docs/VALIDATION.md), không coi nghe thử trong trình duyệt là đã sửa TTS. Khi dựng video bằng TTS, cảnh tự kéo dài để không cắt mất lời đọc; SRT dùng thời gian thực đó.
 
 ## Studio xử lý media thực tế
 
@@ -76,11 +76,11 @@ Cần mạng và dịch vụ Edge khả dụng. Có giọng Hoài My/Nam Minh. �
 - **Video hàng loạt / Xưởng tự động:** mỗi dòng tạo một bản nháp. Duyệt và dựng từng dự án; một worker xử lý tuần tự. Chưa tự thu thập nội dung đang hot hoặc chạy theo lịch.
 - **Workflow:** storyboard tuyến tính có nút lên/xuống, xuất JSON; chưa có canvas node kéo-thả hoặc nhánh điều kiện.
 
-## Bản web xem thử và bản trên máy
+## Backend Python, preview và ChatGPT Site
 
-Bản hosted chỉ phục vụ frontend tĩnh: tạo, lưu, tìm, nhập/xuất JSON; chỉnh storyboard, thiết lập và lịch kế hoạch. Dữ liệu được lưu trong localStorage của trình duyệt hiện tại, không đồng bộ giữa máy. Tải file media, gọi AI và render chỉ hoạt động trên backend Python.
+Bản **preview tĩnh** lưu bản nháp trong localStorage để xem/chỉnh giao diện; không có upload, provider hoặc FFmpeg. Backend **Python trên máy/VPS** dùng SQLite và `storage/`, xử lý media và adapter đã cấu hình. `https://studio.craftbyte.asia` là bản VPS, không phải preview tĩnh. Khóa thuộc cấu hình máy chủ, không lưu trong localStorage/gói xuất.
 
-Bản local dùng SQLite và thư mục `storage/`. Không có máy chủ Python nào chạy trên hosting tĩnh. Không nhập khóa vào trình duyệt; cấu hình khóa trong `.env` trên máy.
+Bản **ChatGPT Site** trong `web/` có kho sản phẩm/kịch bản và MCP theo người dùng riêng; chưa đồng bộ dữ liệu hoặc tác vụ với Python/VPS. Xem phần Studio web bên dưới.
 
 ## Cấu trúc
 
@@ -112,17 +112,17 @@ node tests/test_extension.cjs
 npm run check
 ```
 
-Test sử dụng `httpx` trong requirements và FFmpeg/FFprobe trên PATH. Node chỉ cần cho kiểm tra cú pháp frontend, không cần để chạy ứng dụng. Các bộ test chạy riêng tiến trình để mỗi bộ có server/database tạm độc lập. Kết quả: 29 kiểm thử Python và bộ fixture extension qua trên Linux/Python 3.12; gồm MP4 thật và mock provider. Windows launcher chưa được chạy trên máy Windows; cần kiểm tra cài đặt trên máy đích.
+Test sử dụng `httpx` trong requirements và FFmpeg/FFprobe trên PATH. Node chỉ cần cho kiểm tra cú pháp frontend, không cần để chạy ứng dụng. Các bộ test chạy riêng tiến trình để mỗi bộ có server/database tạm độc lập. Gate đầy đủ dùng `python -m unittest discover -s tests -p <tên_file.py>` cho từng module. Kết quả hiện tại và lịch sử v0.2 được tách riêng trong [VALIDATION](docs/VALIDATION.md). Windows launcher chưa được chạy trên máy Windows; cần kiểm tra cài đặt trên máy đích.
 
 ## Giới hạn và dữ liệu
 
-- Một người dùng, chỉ bind `127.0.0.1`; không triển khai trực tiếp lên internet. Chưa có đăng nhập, phân quyền hay hệ thống nhiều người dùng.
+- Backend Python mặc định phục vụ một người dùng tại `127.0.0.1`, có kiểm tra Host/Origin. VPS dùng cấu hình triển khai cho đúng tên miền; không tắt rộng kiểm tra này. Backend chưa có đăng nhập/phân quyền/nhiều người dùng riêng; danh tính ChatGPT Site không tự xác thực VPS.
 - 100 MB mỗi upload; media tối đa 60 phút, podcast tối đa 10 phút, tối đa 20 cảnh/dự án và 30 tác vụ trong hàng đợi.
 - File video/audio cần codec FFmpeg đọc được. PNG/JPG/WebP được kiểm tra và chuyển lại sang JPEG.
 - Tác vụ giữ snapshot của dự án tại lúc xếp hàng. Sửa bản nháp không thay đổi tác vụ đang chạy.
 - Tắt ứng dụng khi đang dựng: lần mở sau đánh dấu “Bị gián đoạn”; bấm thử lại để dựng từ đầu, không resume từng bước.
 - Chưa có hủy tác vụ render đang chạy, xóa dự án, backup GUI hay dự toán phí. Muse hiển thị quota snapshot của provider, không theo dõi realtime mọi phiên khác.
-- Lịch kế hoạch vẫn thủ công/ICS. Màn hình Đăng Facebook Page có scheduler riêng cho Reel đã duyệt. Chưa OAuth GUI, YouTube/TikTok publish hoặc status text/album Facebook. Nếu tắt máy, Reel chờ đến khi mở lại.
+- Lịch kế hoạch vẫn thủ công/ICS. Facebook Page có scheduler cho Reel đã duyệt; nếu tắt máy, Reel chờ đến khi mở lại. Có adapter YouTube và gửi vào hộp thư TikTok, cần token/quyền; TikTok phải hoàn tất đăng trong ứng dụng. Chưa có OAuth GUI/refresh, adapter Instagram hoặc status text/album Facebook. Upload thành công không tự có nghĩa đã đăng.
 - Sao lưu `storage/` khi ứng dụng đã tắt. `.env` chứa khóa cá nhân; không chia sẻ hoặc đưa lên Git. Video, caption và liên kết affiliate do bạn nhập nằm trong gói xuất.
 - Font: mặc định Arial trên Windows, DejaVu trên Linux. Đặt `STUDIO_FONT` nếu không tìm thấy font có tiếng Việt.
 
@@ -176,9 +176,15 @@ Trong tài khoản ElevenLabs, chọn giọng trong Voice Library và thêm vào
 
 Mở https://bapblu-creator-studio.workspace-914891.chatgpt.site/web và đăng nhập bằng tài khoản ChatGPT được cấp quyền. Bản web lưu sản phẩm, ảnh và kịch bản riêng cho từng người dùng. Tải extension mới tại trang này, giải nén rồi nạp thư mục ở chrome://extensions trong chế độ nhà phát triển. Để tab Studio mở cùng cửa sổ Chrome với Shopee. Tại trang sản phẩm, đọc sản phẩm, chọn ảnh rồi bấm **Gửi vào Studio web**. Chỉ cấp quyền cho tên miền Studio và máy chủ ảnh đã chọn. Gửi vào studio trên máy vẫn dùng mã ghép nối cũ.
 
-Trong ChatGPT, mở ứng dụng craftbyte Studio và yêu cầu “Liệt kê sản phẩm của tôi, viết kịch bản ba cảnh cho sản phẩm X rồi lưu vào Studio”. Công cụ MCP đọc và lưu theo danh tính của người gọi. Không cần nhập API key hoặc cấu hình OAuth riêng cho MCP của Site. Hạn mức ChatGPT khi tương tác trong chat tuân theo gói; phiên đăng nhập web không tự cấp quyền sử dụng gói để thực hiện yêu cầu AI nền.
+Trong ChatGPT, mở ứng dụng craftbyte Studio và yêu cầu “Liệt kê sản phẩm của tôi, viết kịch bản ba cảnh cho sản phẩm X rồi lưu vào Studio”. MCP trong `web/worker.mjs` có đúng **`list_products`**, **`get_product`**, **`save_video_script`**, đọc/lưu theo danh tính người gọi trên Site. Không cần API key/OAuth riêng cho MCP của Site. **MCP này chưa nối VPS và không có tool tạo video, voice/audio hoặc đăng bài.**
 
-Bấm **Cập nhật** trên web để nhận kịch bản. **Dựng video** tạo slideshow dọc 720×1280 theo từng ảnh và dòng chữ, không thu âm. Giữ tab ở tiền cảnh. Chọn **Lưu video xuống máy** để chọn hoặc tạo thư mục trong hộp thoại của trình duyệt. Nếu trình duyệt không hỗ trợ hộp thoại này, dùng tùy chọn hỏi vị trí lưu trong cài đặt tải xuống. MP4 hoặc WebM phụ thuộc codec trình duyệt. Các chức năng dựng bằng FFmpeg, dịch Whisper, Muse và đăng đa kênh hiện có trong bản Windows.
+Đăng nhập Site hoặc thêm MCP không tự cấp quota media. ChatGPT/API có billing riêng; API credit cho thuê bao đủ điều kiện là quyền lợi riêng cần xác minh/kích hoạt. Repo chưa tích hợp quyền dùng thuê bao cho video/audio bên ngoài. Xem [phạm vi MCP và nguồn chính thức](docs/FEATURE_MATRIX.md#mcp-hiện-có-và-hạn-mức-chatgpt).
+
+Bấm **Cập nhật** trên web để nhận kịch bản. **Dựng video** tạo slideshow dọc 720×1280 theo từng ảnh và dòng chữ, không thu âm. Giữ tab ở tiền cảnh. Chọn **Lưu video xuống máy** để chọn hoặc tạo thư mục trong hộp thoại của trình duyệt. Nếu trình duyệt không hỗ trợ hộp thoại này, dùng tùy chọn hỏi vị trí lưu trong cài đặt tải xuống. MP4 hoặc WebM phụ thuộc codec trình duyệt. Các chức năng FFmpeg, dịch Whisper, Muse và đăng đa kênh thuộc backend Python trên máy/VPS, với phụ thuộc và kết nối tương ứng.
+
+### Google Flow · Clip chuyển động
+
+Module **Google Flow** lưu ảnh/prompt và mở dự án ngoài; người dùng tạo clip trong Flow, tải MP4 rồi nhập lại Studio, chuyển sang cắt hoặc lồng tiếng và xem duyệt. Cần nghe kiểm tra audio. Đây là handoff thủ công, chưa tự gửi job hoặc đọc credit Flow. Lần tạo media ngày 08/12/2026 bị “unusual activity”, chưa có clip chuyển động thành công; đã dừng tự thử lại. Xem [VALIDATION](docs/VALIDATION.md).
 
 ### Cập nhật bản Studio trên VPS GDATA
 

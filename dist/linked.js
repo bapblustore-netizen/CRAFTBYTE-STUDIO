@@ -26,42 +26,64 @@ function projectSteps(project) {
 
 const inputsByEngine = {
   slideshow:['image','audio'], waveform:['audio'], audio:['audio'], dub:['video','audio'],
-  trim:['video'], translate:['video'], profile:['image'], image:['image'], muse:['image']
+  trim:['video'], translate:['video'], profile:['image'], image:['image'], muse:['image'], flow:['image','video']
 };
 
 async function openLinkedStep(targetId, output) {
   const target = catalog.find(item => item.id === targetId);
   if (!target || !draft) return;
-  const source = draft.studio === 'translate' ? draft : await saveDraft(true);
+  const revision = navigationRevision;
+  const source = structuredClone(draft.studio === 'translate' ? draft : await saveDraft(true));
+  const signature = draftSignature(source);
+  const canOpen = () => {
+    if (draft?.id !== source.id || navigationRevision !== revision) return false;
+    syncDraft();
+    return draftSignature(draft) === signature;
+  };
   if (!projects.some(item => item.id === source.id)) throw new Error('Hãy lưu bước hiện tại trước.');
   let asset;
   if (output) {
     const [type,id] = output.split('/');
     const job = (type === 'muse' ? integrationState.muse_jobs : jobs).find(item => item.id === id);
     const kind = type === 'muse' ? 'video' : job?.kind;
-    if (!job || !inputsByEngine[target.id === 'muse' ? 'muse' : target.engine]?.includes(kind))
+    const inputEngine = ['muse','flow'].includes(target.id) ? target.id : target.engine;
+    if (!job || !inputsByEngine[inputEngine]?.includes(kind))
       throw new Error('Studio đã chọn không nhận loại thành phẩm này. Hãy chọn bước hoặc đầu vào khác.');
     asset = await api('/linked-assets/' + output,'POST',{});
     if (!assets.some(item => item.id === asset.id)) assets.unshift(asset);
   }
   if (target.id === 'muse' && !asset) {
-    museSource = source.id;
-    navigate('muse');
+    if (canOpen()) {
+      museSource = source.id;
+      navigate('muse');
+    } else toast('Bước nguồn đã lưu. Mở lại dự án để tiếp tục sang Muse; nội dung đang chỉnh được giữ nguyên.');
     return;
   }
   const next = makeDraft(target.id === 'muse' ? 'images' : target.id);
   const schema = catalog.find(item => item.id === next.studio);
   next.root_id = projectRoot(source);
   next.title = source.title;
-  for (const key of ['brand','accent','ratio','image_id','audio_id','video_id','voice','scenes'])
+  for (const key of ['brand','accent','style','ratio','image_id','audio_id','video_id','voice','scenes','product_data'])
     if (source[key] !== undefined) next[key] = structuredClone(source[key]);
   next.fields = Object.fromEntries(schema.fields.filter(key => key in source.fields).map(key => [key,source.fields[key]]));
   next.fields[schema.fields[0]] ||= source.title;
-  if (source.fields['Link affiliate']) next.fields['Link affiliate'] = source.fields['Link affiliate'];
+  for (const key of ['URL nguồn','Link sản phẩm','Link affiliate'])
+    if (source.fields[key]) next.fields[key] = source.fields[key];
   if (asset) next[asset.kind + '_id'] = asset.id;
+  if (next.studio === 'clip' && next.video_id) {
+    const video = assets.find(item => item.id === next.video_id && item.kind === 'video');
+    if (Number.isFinite(Number(video?.duration)) && Number(video.duration) > 0) {
+      next.fields['Bắt đầu (giây)'] = '0';
+      next.fields['Kết thúc (giây)'] = String(Number(video.duration));
+    }
+  }
   const saved = local ? await api('/projects','POST',next) : next;
   projects.unshift(structuredClone(saved));
   persist();
+  if (!canOpen()) {
+    toast('Đã tạo bước ' + target.title + ' trong Dự án của tôi. Nội dung đang chỉnh được giữ nguyên.');
+    return;
+  }
   draft = saved;
   if (target.id === 'muse') museSource = saved.id;
   navigate(target.id === 'muse' ? 'muse' : 'project/' + saved.id);

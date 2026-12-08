@@ -92,7 +92,7 @@ class ConnectorTests(unittest.TestCase):
    server.AUTOMATION.facebook_step(j);self.assertEqual(j['status'],'needs_review');server.AUTOMATION.tick();self.assertEqual(provider.return_value.publish.call_count,1)
  def test_pipeline_never_confuses_export_with_published(self):
   from pipeline import project_pipeline
-  p=self.project();j={'id':'rendered','project_id':p['id'],'status':'done','created':'2026','steps':{'visuals':{'status':'done','detail':'Ảnh có sẵn'}}}
+  p=self.project();j={'id':'rendered','project_id':p['id'],'status':'done','kind':'video','created':'2026','steps':{'visuals':{'status':'done','detail':'Ảnh có sẵn'}}}
   data=project_pipeline(p,[j],[],[]);self.assertEqual(data['steps'][-1]['status'],'ready');self.assertEqual(data['steps'][3]['status'],'skipped')
   publication={'job_id':'rendered','source':'local','status':'published','message':'Facebook confirmed'}
   self.assertEqual(project_pipeline(p,[j],[],[publication])['steps'][-1]['status'],'done')

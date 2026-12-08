@@ -134,6 +134,11 @@ class CampaignTest(unittest.TestCase):
                                    image_id=image_id,scenes=[server.Scene(title="Sản phẩm thử",image_id=image_id)])
             server.save_project(project)
             self.assertEqual(client.put("/api/campaigns/profile",json={"targets":["drive","youtube"]}).status_code,200)
+            expected=client.get("/api/campaigns").json()["profile"]
+            stale={**expected,"voice":"vi-VN-HoaiMyNeural"}
+            rejected=client.post("/api/campaigns",json={"url":url,"request_id":str(uuid.uuid4()),"expected_profile":stale})
+            self.assertEqual(rejected.status_code,409,rejected.text)
+            self.assertFalse(server.all_rows("campaigns"),"stale profile must not create work or send to channels")
             req={"url":url,"request_id":str(uuid.uuid4())}
             first=client.post("/api/campaigns",json=req)
             self.assertEqual(first.status_code,200,first.text)
@@ -154,4 +159,41 @@ class CampaignTest(unittest.TestCase):
             self.assertEqual(len(server.all_rows("jobs")),1)
             self.assertEqual(client.post("/api/campaigns",json=req).json()["id"],req["request_id"])
             self.assertEqual(client.post("/api/campaigns",json={**req,"url":"https://localhost/internal"}).status_code,400)
+
+
+class DeliveryStateTest(unittest.TestCase):
+    def setUp(self):
+        self.storage=SimpleNamespace(put=Mock(),get=Mock(return_value={"status":"processing"}),
+                                     now=lambda:"2026-12-08T00:00:00+00:00",AUTOMATION=Mock())
+        self.campaigns=Campaigns(self.storage)
+        self.addCleanup(self.campaigns.pool.shutdown,wait=True)
+
+    def test_upload_acceptance_is_not_final_publication(self):
+        for channel,state,expected in (("youtube","uploaded","partial"),("tiktok","processing","partial"),
+                                        ("tiktok","inbox","partial"),("zalo","accepted","partial"),
+                                        ("facebook","ready","partial"),("drive","uploaded","finished"),
+                                        ("youtube","ready","finished"),("tiktok","published","finished")):
+            with self.subTest(channel=channel,state=state):
+                run={"id":"audit-run","results":{channel:{"status":state}}}
+                self.campaigns.finish(run)
+                self.assertEqual(run["status"],expected)
+
+    def test_delivery_reserves_affiliate_footer_before_channel_limits(self):
+        path=Mock()
+        path.open.side_effect=lambda mode:io.BytesIO(b"fixture-video")
+        self.storage.AUTOMATION.source_path.return_value=path
+        footer="https://s.shopee.vn/explicit-reference\nCó liên kết tiếp thị."
+        run={"id":"audit-run","source":"local","job_id":"job","title":"Sản phẩm","page_id":"123",
+             "profile":{},"caption_body":"Nội dung dài. "*600,"caption_footer":footer,
+             "results":{channel:{"status":"waiting"} for channel in ("facebook","youtube","zalo")}}
+        with patch("campaigns.missing",return_value=[]),patch("campaigns.deliver",return_value={"status":"uploaded"}) as deliver:
+            for _ in range(3):
+                self.campaigns.advance(run)
+        facebook=next(call.args[1] for call in self.storage.put.call_args_list if call.args[0]=="publish_jobs")
+        self.assertLessEqual(len(facebook["caption"]),2200)
+        self.assertTrue(facebook["caption"].endswith(footer))
+        for call,limit in zip(deliver.call_args_list,(5000,2000)):
+            self.assertLessEqual(len(call.args[3]),limit)
+            self.assertTrue(call.args[3].endswith(footer))
+
 if __name__=="__main__":unittest.main()

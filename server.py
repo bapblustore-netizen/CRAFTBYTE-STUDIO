@@ -20,6 +20,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
@@ -281,9 +282,48 @@ def projects():
 
 @app.post('/api/projects')
 def save_project(p: Project):
+    flow_video = validate_flow_project(p) if p.studio == 'flow' else None
     obj = p.model_dump(mode='json')
     obj['updated'] = now()
-    return put('projects', obj)
+    saved = put('projects', obj)
+    if flow_video:
+        asset, metadata = flow_video
+        asset.update(metadata, ai_generated=True)
+        if not asset.get('project_id') or asset['project_id'] == obj['id']:
+            from video_publication import project_caption_parts
+            body, footer = project_caption_parts(obj)
+            asset.update(project_id=obj['id'], root_id=obj.get('root_id') or obj['id'],
+                         caption_body=body, caption_footer=footer)
+        put('assets', asset)
+    return saved
+
+def validate_flow_project(p):
+    url = p.fields.get('URL dự án Google Flow', '').strip()
+    if url:
+        try:
+            parsed = urlsplit(url)
+            project_path = re.fullmatch(r'/project/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/?', parsed.path)
+            valid = (parsed.scheme == 'https' and parsed.hostname == 'flow.google.com'
+                     and not parsed.username and not parsed.password and parsed.port in (None, 443)
+                     and not parsed.query and not parsed.fragment
+                     and (parsed.path in ('', '/') or project_path)
+                     and not any(ch.isspace() for ch in url))
+        except ValueError:
+            valid = False
+        if not valid:
+            raise HTTPException(400, 'Dùng đường dẫn HTTPS tới flow.google.com hoặc dự án Google Flow; không kèm tài khoản, tham số hay trang khác.')
+        p.fields['URL dự án Google Flow'] = url
+    if p.video_id:
+        try:
+            path = asset_path(p.video_id, 'video')
+            if path.suffix.lower() != '.mp4' or not path.is_file():
+                raise ValueError('Chọn tệp MP4 đã tải lên để nhận kết quả Google Flow.')
+            metadata = media_metadata(path, 'video')
+            if 'mp4' not in metadata.get('container', '').split(','):
+                raise ValueError('Tệp kết quả phải dùng định dạng MP4.')
+            return get('assets', p.video_id), metadata
+        except (ValueError, HTTPException) as ex:
+            raise HTTPException(400, 'Kết quả Google Flow phải là MP4 có luồng video hợp lệ trong thư viện. Hãy tải lại clip.') from ex
 
 @app.post('/api/products/preview')
 def preview_product(body: ProductURLRequest):
@@ -315,6 +355,7 @@ async def upload_asset(file: UploadFile = File(...)):
     id = str(uuid.uuid4())
     path = DATA / 'assets' / (id + ext)
     n = 0
+    metadata = {}
     try:
         with path.open('wb') as out:
             while block := await file.read(1024 * 1024):
@@ -332,17 +373,18 @@ async def upload_asset(file: UploadFile = File(...)):
                     clean = ImageOps.exif_transpose(im).convert('RGB')
                     clean.thumbnail((3840,3840))
                     clean.save(path.with_suffix('.jpg'), quality=92)
+                    metadata = {'width': clean.width, 'height': clean.height}
                 if ext != '.jpg':
                     path.unlink()
                 path = path.with_suffix('.jpg')
             except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as ex:
                 raise HTTPException(415, 'File ảnh không hợp lệ.') from ex
         else:
-            from media import probe
-            info = probe(path)
-            if not any(s['codec_type']==kind for s in info.get('streams', [])):
-                raise HTTPException(415, 'File không có luồng media phù hợp.')
-        obj = dict(id=id, name=name, kind=kind, size=path.stat().st_size, file=path.name, url='/media/assets/'+path.name)
+            try:
+                metadata = media_metadata(path, kind)
+            except ValueError as ex:
+                raise HTTPException(415, str(ex)) from ex
+        obj = dict(id=id, name=name, kind=kind, size=path.stat().st_size, file=path.name, url='/media/assets/'+path.name, created=now(), **metadata)
         return put('assets', obj)
     except Exception:
         path.unlink(missing_ok=True)
@@ -360,6 +402,37 @@ def asset_path(id, kind):
         return DATA / 'outputs' / a['output_job'] / a['file']
     return DATA / 'assets' / a['file']
 
+def media_metadata(path, kind):
+    from media import probe
+    info = probe(path)
+    stream = next((item for item in info.get('streams', [])
+                   if item.get('codec_type') == kind
+                   and not (kind == 'video' and item.get('disposition', {}).get('attached_pic'))), None)
+    if stream is None:
+        raise ValueError('File không có luồng media phù hợp; ảnh bìa không phải video.')
+    metadata = {'duration': float(info['format']['duration'])}
+    if kind == 'video':
+        width, height = stream.get('width', 0), stream.get('height', 0)
+        if not width or not height:
+            raise ValueError('Không đọc được kích thước luồng video.')
+        metadata.update(width=width, height=height, container=info['format'].get('format_name', ''),
+                        has_audio=any(item.get('codec_type') == 'audio' for item in info.get('streams', [])))
+    return metadata
+
+
+def project_ai_generated(project):
+    if project.get('studio') in {'flow', 'images'} or project.get('voice', 'none') != 'none':
+        return True
+    ids = {project.get(key) for key in ('image_id', 'audio_id', 'video_id')}
+    ids.update(scene.get('image_id') for scene in project.get('scenes', []))
+    for asset_id in filter(None, ids):
+        try:
+            if get('assets', asset_id).get('ai_generated'):
+                return True
+        except HTTPException:
+            continue
+    return False
+
 
 @app.post('/api/linked-assets/{source}/{id}')
 def link_output(source: Literal['jobs', 'muse'], id: uuid.UUID):
@@ -370,14 +443,37 @@ def link_output(source: Literal['jobs', 'muse'], id: uuid.UUID):
     path = DATA / 'outputs' / str(id) / filename
     if not path.is_file():
         raise HTTPException(404, 'Không tìm thấy tệp thành phẩm.')
+    kind = 'video' if source == 'muse' else job['kind']
+    try:
+        metadata = media_metadata(path, kind) if kind in {'video', 'audio'} else {}
+    except ValueError as ex:
+        raise HTTPException(415, str(ex)) from ex
+    public = public_job(job)
+    snapshot = job.get('snapshot') or {}
     asset_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f'craftbyte:{source}/{id}'))
-    return put('assets', dict(id=asset_id, kind='video' if source=='muse' else job['kind'],
+    return put('assets', dict(id=asset_id, kind=kind,
                               file=filename, output_job=str(id), url=job['output'],
-                              size=path.stat().st_size, name=job['title'] + path.suffix))
+                              size=path.stat().st_size, name=job['title'] + path.suffix,
+                              created=job.get('created') or now(),
+                              project_id=job.get('project_id', ''),
+                              root_id=snapshot.get('root_id') or job.get('root_id') or job.get('project_id', ''),
+                              ai_generated=bool(public.get('ai_generated') or source == 'muse' or project_ai_generated(snapshot)),
+                              caption_body=public.get('caption_body', ''),
+                              caption_footer=public.get('caption_footer', ''), **metadata))
+
+def public_job(job):
+    result = {key: value for key, value in job.items() if key != 'snapshot'}
+    snapshot = job.get('snapshot')
+    if isinstance(snapshot, dict):
+        from video_publication import project_caption_parts
+        body, footer = project_caption_parts(snapshot)
+        result.update(caption_body=body, caption_footer=footer,
+                      root_id=snapshot.get('root_id') or job.get('project_id', ''))
+    return result
 
 @app.get('/api/jobs')
 def jobs():
-    return [{k:v for k,v in j.items() if k != 'snapshot'} for j in all_rows('jobs')]
+    return [public_job(job) for job in all_rows('jobs')]
 
 def validate_job(p):
     engine = CATALOG[p['studio']]['engine']
@@ -431,10 +527,10 @@ def enqueue_project(p):
             raise HTTPException(409, 'Dự án này đang có tác vụ xử lý.')
         if len(active)>=30:
             raise HTTPException(429, 'Hàng đợi đã đủ 30 tác vụ.')
-        job = dict(id=str(uuid.uuid4()), project_id=p['id'], title=p['title'], engine=engine, status='queued', progress=0, message='Đã xếp hàng', created=now(), snapshot=p)
+        job = dict(id=str(uuid.uuid4()), project_id=p['id'], title=p['title'], engine=engine, status='queued', progress=0, message='Đã xếp hàng', created=now(), snapshot=p, ai_generated=project_ai_generated(p))
         put('jobs', job)
         POOL.submit(process_job, job['id'])
-    return {k:v for k,v in job.items() if k!='snapshot'}
+    return public_job(job)
 
 @app.post('/api/script')
 def write_script(body: ScriptRequest):
@@ -474,7 +570,12 @@ def process_job(id):
             prompt = '\n'.join(p['fields'].values())+'\nPhong cách: '+p['style']
             parts = [{'text':prompt}]
             if p.get('image_id'):
-                parts.append({'inlineData':{'mimeType':'image/jpeg','data':base64.b64encode(asset_path(p['image_id'],'image').read_bytes()).decode()}})
+                reference = asset_path(p['image_id'], 'image')
+                with Image.open(reference) as image:
+                    mime = Image.MIME.get(image.format)
+                if mime not in {'image/jpeg', 'image/png', 'image/webp'}:
+                    raise ValueError('Ảnh tham chiếu phải là JPEG, PNG hoặc WebP.')
+                parts.append({'inlineData':{'mimeType':mime,'data':base64.b64encode(reference.read_bytes()).decode()}})
             response = gemini(parts, image=True)
             inline = next((x.get('inlineData') for x in response if x.get('inlineData')), None)
             if not inline:
@@ -546,7 +647,8 @@ CAMPAIGNS.routes(app)
 @app.get('/api/projects/{id}/pipeline')
 def pipeline_status(id: uuid.UUID):
     from pipeline import project_pipeline
-    return project_pipeline(get('projects',str(id)),all_rows('jobs'),all_rows('muse_jobs'),all_rows('publish_jobs'))
+    return project_pipeline(get('projects',str(id)),all_rows('jobs'),all_rows('muse_jobs'),all_rows('publish_jobs'),
+                            campaigns=all_rows('campaigns'), assets=all_rows('assets'))
 
 @app.get('/craftbyte-studio-source.zip')
 def source_download():

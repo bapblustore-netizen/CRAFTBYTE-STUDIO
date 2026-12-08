@@ -12,7 +12,8 @@ from pydantic import BaseModel, Field
 import httpx
 from destinations import REQUIRED, missing, deliver, DeliveryRejected, tiktok_status
 from video_publication import (Publication, publication_run, upload_facebook_video, upload_zalo_video,
-                               advance_zalo, youtube_status, facebook_status)
+                               advance_zalo, youtube_status, facebook_status, zalo_article_status,
+                               project_caption_parts, fit_caption, destination_caption)
 from integrations import ProviderError
 from voices import Voice, check_voice
 from product_input import resolve, valid
@@ -35,6 +36,7 @@ class Launch(BaseModel):
     url: str = Field(default="", max_length=2048)
     project_id: uuid.UUID | None = None
     expected_targets: list[str] | None = Field(default=None, max_length=5)
+    expected_profile: Profile | None = None
     request_id: uuid.UUID
 
 class Campaigns:
@@ -114,6 +116,8 @@ class Campaigns:
                 profile=self.profile()
                 if body.expected_targets is not None and body.expected_targets != profile["targets"]:
                     raise HTTPException(409, "Kênh nhận vừa thay đổi. Kiểm tra lại danh sách trước khi chạy.")
+                if body.expected_profile is not None and body.expected_profile.model_dump() != profile:
+                    raise HTTPException(409, "Cấu hình quy trình vừa thay đổi. Tải lại và kiểm tra kịch bản, video và kênh nhận trước khi chạy.")
                 for channel in profile["targets"]:
                     if needs:=missing(channel):raise HTTPException(400,channel+" cần "+", ".join(needs))
                 if profile["script"]=="openai" and not self.s.health()["openai_text"]:
@@ -190,12 +194,16 @@ class Campaigns:
                     return self.public(run)
                 allowed = {"youtube":{"uploaded","processing","review"}, "tiktok":{"review","needs_review","processing","inbox"}}
                 if channel == "facebook" and run.get("publication") == "long":
-                    allowed[channel] = {"uploaded","processing","review"}
+                    allowed[channel] = {"uploaded","processing","review","ready"}
+                if channel == "zalo" and not run.get("publication"):
+                    allowed[channel] = {"accepted", "processing", "review"}
                 if not result.get("remote_id") or result["status"] not in allowed.get(channel, set()):
                     raise HTTPException(409, "Chưa có lần gửi cần kiểm tra.")
                 try:
                     if channel == "facebook":
                         result.update(facebook_status(run, result["remote_id"]))
+                    elif channel == "zalo":
+                        result.update(zalo_article_status(result["remote_id"]))
                     else:
                         status = youtube_status if channel == "youtube" else tiktok_status
                         result.update(status(result["remote_id"]))
@@ -226,9 +234,6 @@ class Campaigns:
             title=source["title"]
             # An ordinary product URL does not establish an affiliate relationship.
             fields=dict(source["fields"])
-            affiliate_link=(fields.get("Link affiliate") or "").strip()
-            product_link=(fields.get("Link sản phẩm") or "").strip() or (fields.get("URL nguồn") or "").strip() or run["url"].strip()
-            destination_link=affiliate_link or product_link
             profile=run["profile"]
             images=[x["image_id"] for x in source["scenes"] if x.get("image_id")] or [source.get("image_id","")]
             if profile["script"] == "saved":
@@ -277,6 +282,9 @@ class Campaigns:
                       "scenes":scenes, "voice":profile["voice"] if not source.get("audio_id") else "none"}
             project_model = self.s.Project.model_validate(values)
             project = project_model.model_dump(mode="json") if source.get("id") else self.s.save_project(project_model)
+            caption_body, caption_footer = project_caption_parts(project)
+            if not caption_footer:
+                caption_footer = run["url"].strip()
             if profile["engine"]=="local":
                 job=self.s.enqueue_project(project)
             else:
@@ -284,15 +292,14 @@ class Campaigns:
                 if len(refs) > 9:
                     raise ValueError("Muse hỗ trợ tối đa 9 ảnh tham chiếu. Chọn FFmpeg để dùng toàn bộ ảnh.")
                 job={"id":run["id"],"project_id":project["id"],"title":title,"status":"queued","created":self.s.now(),
+                     "snapshot":project,"caption_body":caption_body,"caption_footer":caption_footer,"ai_generated":True,
                      "prompt":"Tạo video giới thiệu sản phẩm dọc 9:16 từ ảnh sản phẩm. "+" ".join(s["text"] for s in scenes),
                      "refs":refs,"account_id":profile["muse_account"],"rotate":profile["rotate"],
                      "provider":profile.get("muse_provider", "useapi"),"ratio":project["ratio"]}
                 self.s.put("muse_jobs",job)
-            caption=[title,*(s["text"] for s in scenes),destination_link]
-            if affiliate_link:
-                caption.append("Có liên kết tiếp thị.")
             self.update(run,status="rendering",project_id=project["id"],job_id=job["id"],source=profile["engine"],
-                        title=title,caption="\n".join(caption))
+                        title=title,caption_body=caption_body,caption_footer=caption_footer,
+                        caption=fit_caption(caption_body,caption_footer))
         except Exception as ex:
             self.update(run,status="failed",message=safe_error(ex))
     def tick(self):
@@ -345,21 +352,22 @@ class Campaigns:
                         continue
                     if needs := missing(channel):
                         raise DeliveryRejected("Cần cấu hình " + ", ".join(needs))
+                    caption = destination_caption(run, channel)
                     path=self.s.AUTOMATION.source_path(run)
                     if channel=="facebook" and run.get("publication")=="long":
-                        result.update(upload_facebook_video(path, run))
+                        result.update(upload_facebook_video(path, {**run, "caption":caption}))
                     elif channel=="zalo" and run.get("publication"):
                         result.update(upload_zalo_video(path))
                     elif channel=="facebook":
                         self.s.AUTOMATION.validate_reel(path)
                         with path.open("rb") as stream:
                             checksum=hashlib.file_digest(stream,"sha256").hexdigest()
-                        self.s.put("publish_jobs",dict(id=run["id"],source=run["source"],job_id=run["job_id"],caption=run["caption"][:2200],
+                        self.s.put("publish_jobs",dict(id=run["id"],source=run["source"],job_id=run["job_id"],caption=caption,
                                    ai_generated=run["profile"].get("ai_generated", True),page_id=run["page_id"],sha256=checksum,
                                    at=self.s.now(),status="scheduled",message="Đã duyệt qua nút chạy quy trình."))
                         result.update(status="facebook_queue",message="Chờ Page xác nhận")
                     else:
-                        args = (channel,path,run["title"],run["caption"],run["profile"])
+                        args = (channel,path,run["title"],caption,run["profile"])
                         if channel == "tiktok":
                             def checkpoint(publish_id):
                                 result["remote_id"] = publish_id
@@ -379,10 +387,10 @@ class Campaigns:
     def finish(self, run):
         states={r["status"] for r in run["results"].values()}
         if not states.intersection({"waiting","sending","facebook_queue","zalo_convert","zalo_verify"}):
-            pending = {"review","failed","cancelled","needs_review","manual","zalo_paused"}
-            if run.get("publication"):
-                pending.update({"uploaded","processing","inbox"})
-            self.update(run,status="partial" if states.intersection(pending) else "finished")
+            def complete(channel, result):
+                state = result["status"]
+                return state in {"published", "confirmed"} or (channel == "drive" and state == "uploaded") or (channel == "youtube" and state == "ready")
+            self.update(run,status="finished" if all(complete(channel, result) for channel, result in run["results"].items()) else "partial")
 
 def safe_error(ex):
     if isinstance(ex,HTTPException):return str(ex.detail)[:240]

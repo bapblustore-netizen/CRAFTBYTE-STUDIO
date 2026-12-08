@@ -4,25 +4,28 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0d0c08"><meta name="description" content="craftbyte Studio — Không gian sáng tạo video, âm thanh và nội dung affiliate.">
 <title>Craftbyte Studio</title>
-<link rel="icon" href="craftbyte-emblem.png" type="image/png"><link rel="stylesheet" href="style.css?v=08afd94ef3ab">
-<script src="app.js?v=84f4fb492886" defer></script>
-<script src="game.js" defer></script>
-<script src="connections.js" defer></script>
-<script src="campaigns.js?v=7832f1c43c26" defer></script>
-<script src="video-publication.js" defer></script>
-<script src="voices.js" defer></script>
-<script src="translation.js" defer></script>
-<script src="linked.js" defer></script>
-<script src="ai-settings.js" defer></script>
-<script src="guide.js" defer></script>
+<link rel="icon" href="craftbyte-emblem.png" type="image/png"><link rel="stylesheet" href="style.css?v=ed5990c17251">
+<script src="app.js?v=2e6de38987ca" defer></script>
+<script src="game.js?v=e7a8ee20f0c7" defer></script>
+<script src="connections.js?v=4ea438bfb02c" defer></script>
+<script src="campaigns.js?v=3cf77d755573" defer></script>
+<script src="video-publication.js?v=03af19f3a106" defer></script>
+<script src="voices.js?v=a7f084af5347" defer></script>
+<script src="translation.js?v=eb9c14c69b98" defer></script>
+<script src="linked.js?v=4b001c5fbaed" defer></script>
+<script src="flow.js?v=0c30f3c5c8f0" defer></script>
+<script src="ai-settings.js?v=c6e62758738f" defer></script>
+<script src="guide.js?v=c1f48eb8f5a3" defer></script>
 </head>
 <body>
+<a class="skip-link" id="skip-content" href="#main">Đến nội dung chính</a>
 <div class="app-shell">
 <aside id="sidebar" class="sidebar" aria-label="Điều hướng chính"></aside>
+<button type="button" id="nav-backdrop" class="nav-backdrop" aria-label="Đóng menu" tabindex="-1" hidden></button>
 <div class="workspace">
-<header class="topbar"><div class="crumb"><button class="icon-button mobile-menu" id="menu-button" aria-label="Mở menu">☰</button><span id="breadcrumb">Không gian sáng tạo</span></div><div class="top-actions"><span id="mode-badge" class="mode-badge">Đang khởi động</span><button class="icon-button" id="theme-button" aria-label="Đổi sáng tối">☼</button><button class="avatar" data-nav="settings" aria-label="Cài đặt Studio">⚙</button></div></header>
+<header class="topbar"><div class="crumb"><button class="icon-button mobile-menu" id="menu-button" aria-label="Mở menu" aria-controls="sidebar" aria-expanded="false">☰</button><span id="breadcrumb">Không gian sáng tạo</span></div><div class="top-actions"><span id="mode-badge" class="mode-badge">Đang khởi động</span><button class="icon-button" id="theme-button" aria-label="Đổi sáng tối">☼</button><button class="avatar" data-nav="settings" aria-label="Cài đặt Studio">⚙</button></div></header>
 <main id="main" tabindex="-1"><p class="muted">Đang mở studio…</p></main>
 <footer><span>Craftbyte Studio</span><button data-nav="guide">Hướng dẫn sử dụng</button></footer>
 </div></div>
-<dialog id="modal"><div id="modal-body"></div></dialog><div id="toast" role="status" aria-live="polite"></div>
+<dialog id="modal" aria-labelledby="modal-title"><div id="modal-body"></div></dialog><div id="toast" role="status" aria-live="polite"></div>
 </body></html>

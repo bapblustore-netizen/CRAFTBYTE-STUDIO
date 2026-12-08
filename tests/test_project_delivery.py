@@ -107,7 +107,8 @@ class ProjectDeliveryTest(unittest.TestCase):
                 self.assertEqual(uploads, ["/video/"])
                 self.assertEqual(youtube_attempts, [youtube_attempts[0]] * 2)
                 self.assertEqual(len(server.all_rows("jobs")), 1)
-                self.assertEqual(server.get("campaigns",run["id"])["status"], "finished")
+                self.assertEqual(server.get("campaigns",run["id"])["status"], "partial",
+                                 "TikTok inbox and YouTube upload still require final confirmation")
 
     def test_tiktok_rejection_retries_only_tiktok(self):
         # This fixture represents an existing MP4 and a previous successful Drive upload.

@@ -140,6 +140,9 @@ async def speak(text,voice,path):
 
 def render(p,engine,out,asset,progress,stage=lambda *args: None):
     video_args=['-c:v','libx264','-preset','veryfast','-crf','22','-pix_fmt','yuv420p','-movflags','+faststart','-threads','2']
+    # Source clips may have odd dimensions. Round up for yuv420p; scale adjusts
+    # sample aspect ratio to preserve display proportions after autorotation.
+    source_video_filter='scale=ceil(iw/2)*2:ceil(ih/2)*2'
     if engine=='tts':
         text=p['fields'].get('Lời thoại','').strip()
         if not text:
@@ -198,10 +201,10 @@ def render(p,engine,out,asset,progress,stage=lambda *args: None):
         src=asset(p['video_id'],'video');start=float(p['fields'].get('Bắt đầu (giây)') or 0);end=float(p['fields'].get('Kết thúc (giây)') or 0)
         if end>duration(src)+.05:
             raise ValueError('Điểm kết thúc vượt quá thời lượng video.')
-        ff('-ss',start,'-i',src,'-t',end-start,'-map','0:v:0','-map','0:a:0?',*video_args,'-c:a','aac',out/'clip.mp4')
+        ff('-ss',start,'-i',src,'-t',end-start,'-map','0:v:0','-map','0:a:0?','-vf',source_video_filter,*video_args,'-c:a','aac',out/'clip.mp4')
         return 'clip.mp4','video'
     if engine=='dub':
         src=asset(p['video_id'],'video');audio=asset(p['audio_id'],'audio');length=duration(src)
-        ff('-i',src,'-i',audio,'-map','0:v:0','-map','1:a:0',*video_args,'-c:a','aac','-af','apad','-t',length,out/'dubbed.mp4')
+        ff('-i',src,'-i',audio,'-map','0:v:0','-map','1:a:0','-vf',source_video_filter,*video_args,'-c:a','aac','-af','apad','-t',length,out/'dubbed.mp4')
         return 'dubbed.mp4','video'
     raise ValueError('Chưa có engine cho studio này.')
