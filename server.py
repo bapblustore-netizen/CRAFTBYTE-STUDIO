@@ -6,6 +6,7 @@ import base64
 import importlib.util
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -105,6 +106,7 @@ class Project(BaseModel):
     image_id: str = ''
     audio_id: str = ''
     video_id: str = ''
+    product_data: dict = Field(default_factory=dict)
     @field_validator('studio')
     @classmethod
     def valid_studio(cls, v):
@@ -123,6 +125,37 @@ class Project(BaseModel):
         if any(len(k)>100 or len(x)>20000 for k,x in v.items()):
             raise ValueError('Nội dung quá dài')
         return v
+    @field_validator('product_data')
+    @classmethod
+    def bounded_product_data(cls, value):
+        stack = [(value, 0)]
+        count = 0
+        while stack:
+            item, depth = stack.pop()
+            count += 1
+            if depth > 12 or count > 6000:
+                raise ValueError('Dữ liệu sản phẩm có cấu trúc quá lớn.')
+            if isinstance(item, dict):
+                if len(item) > 100 or any(not isinstance(key, str) or len(key) > 100 for key in item):
+                    raise ValueError('Khóa dữ liệu sản phẩm không hợp lệ.')
+                stack.extend((child, depth + 1) for child in item.values())
+            elif isinstance(item, list):
+                if len(item) > 200:
+                    raise ValueError('Danh sách dữ liệu sản phẩm quá dài.')
+                stack.extend((child, depth + 1) for child in item)
+            elif isinstance(item, str):
+                if len(item) > 20000:
+                    raise ValueError('Nội dung dữ liệu sản phẩm quá dài.')
+            elif isinstance(item, float) and not math.isfinite(item):
+                raise ValueError('Số trong dữ liệu sản phẩm không hợp lệ.')
+            elif item is not None and not isinstance(item, (int, float, bool)):
+                raise ValueError('Dữ liệu sản phẩm phải là JSON hợp lệ.')
+        if len(json.dumps(value, ensure_ascii=False, allow_nan=False).encode('utf-8')) > 128000:
+            raise ValueError('Dữ liệu sản phẩm tối đa 128 KB.')
+        return value
+
+class ProductURLRequest(BaseModel):
+    url: str = Field(min_length=10, max_length=2048)
 
 class JobRequest(BaseModel):
     project_id: uuid.UUID
@@ -251,6 +284,22 @@ def save_project(p: Project):
     obj = p.model_dump(mode='json')
     obj['updated'] = now()
     return put('projects', obj)
+
+@app.post('/api/products/preview')
+def preview_product(body: ProductURLRequest):
+    from product_input import ProductInputError, preview
+    try:
+        return {'product': preview(body.url)}
+    except ProductInputError as exc:
+        raise HTTPException(exc.status_code, exc.detail()) from exc
+
+@app.post('/api/products/import')
+def import_product(body: ProductURLRequest):
+    from product_input import ProductInputError, import_product as import_source
+    try:
+        return import_source(sys.modules[__name__], body.url)
+    except ProductInputError as exc:
+        raise HTTPException(exc.status_code, exc.detail()) from exc
 
 @app.get('/api/assets')
 def assets():
@@ -442,9 +491,12 @@ def process_job(id):
         progress(95,'Đóng gói thành phẩm')
         (output_dir/'project.json').write_text(json.dumps({'format':'craftbyte-project-v1','project':p},ensure_ascii=False,indent=2),encoding='utf8')
         caption=p['title']+'\n\n'+'\n'.join(s['text'] for s in p['scenes'])
-        link=p['fields'].get('Link affiliate','')
+        affiliate=p['fields'].get('Link affiliate','').strip()
+        link=affiliate or p['fields'].get('Link sản phẩm','').strip() or p['fields'].get('URL nguồn','').strip()
         if link:
-            caption+='\n\nLink sản phẩm: '+link+'\nCó liên kết tiếp thị; người đăng có thể nhận hoa hồng.'
+            caption+='\n\nLink sản phẩm: '+link
+        if affiliate:
+            caption+='\nCó liên kết tiếp thị; người đăng có thể nhận hoa hồng.'
         (output_dir/'caption.txt').write_text(caption,encoding='utf8')
         deliverables = [filename,'project.json','caption.txt']
         if (output_dir/'subtitles.srt').is_file():

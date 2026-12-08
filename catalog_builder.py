@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 # Explicit feature definitions; the same catalogue drives the UI and API validation.
 items=[
-('product','Video bán hàng','Sản phẩm thành câu chuyện.','video','shopping-bag','Tạo video giới thiệu sản phẩm, thẻ giá và lời kêu gọi hành động.',['Tên sản phẩm','Giá hiển thị','Điểm nổi bật','Link affiliate'],'slideshow'),
+('product','Video bán hàng','Sản phẩm thành câu chuyện.','video','shopping-bag','Tạo video giới thiệu sản phẩm, thẻ giá và lời kêu gọi hành động.',['Tên sản phẩm','Giá hiển thị','Điểm nổi bật','Link sản phẩm','Link affiliate'],'slideshow'),
 ('batch','Video hàng loạt','Một ý tưởng. Nhiều khả năng.','video','layers','Mỗi dòng là một dự án riêng; theo dõi toàn bộ trong hàng đợi.',['Danh sách ý tưởng'],'batch'),
 ('muse','Muse Studio','Từ ảnh sản phẩm đến video AI.','video','music','Tạo video từ prompt và ảnh qua Muse adapter, theo dõi tác vụ và tự tải kết quả.',['Tên video','Ý tưởng hình ảnh'],'external'),
 ('workflow','Workflow','Thiết kế cách bạn sáng tạo.','video','workflow','Sắp xếp các cảnh, chỉnh lời dẫn và xuất workflow JSON.',['Tên workflow','Ý tưởng'],'slideshow'),

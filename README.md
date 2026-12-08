@@ -136,6 +136,18 @@ Mã ứng dụng được viết mới. Không kèm `.pyd`, runtime, asset, logo
 
 ## Một link · Đa nền tảng (v0.3)
 
+### Nhập sản phẩm và giữ kịch bản đã soạn
+
+Trong **Một link · Đa nền tảng**, dán URL sản phẩm Shopee Việt Nam rồi chọn **Lấy thông tin sản phẩm**. Màn xem trước hiển thị tên, mô tả, ảnh, giá hoặc khoảng giá, tiền tệ và phân loại đúng với metadata công khai mà nguồn trả về, kèm URL nguồn và thời điểm đọc. Trường không có dữ liệu để trống; Studio không tự suy đoán giá, tiền tệ hay biến thể. Trang yêu cầu đăng nhập, CAPTCHA hoặc không cung cấp metadata sẽ báo rõ lý do và không tạo sản phẩm giả.
+
+Chọn **Lưu sản phẩm vào Studio** để máy chủ đọc lại nguồn và lưu dự án cùng ảnh. Các URL cùng mã shop/sản phẩm được nhận diện là một sản phẩm. Nhập lại cập nhật dữ liệu nguồn và giữ kịch bản, tiêu đề đã sửa, giọng đọc, thương hiệu và link affiliate đã nhập. URL sản phẩm thông thường được lưu riêng; chỉ khi có link affiliate thực tế trong trường tương ứng, caption mới có công bố tiếp thị liên kết.
+
+Mở dự án, soạn và lưu các cảnh. Khi muốn quy trình dùng đúng lời thoại, thứ tự và thời lượng đã chỉnh, chọn **Kịch bản đã lưu** rồi **Lưu cấu hình** trước khi chạy. Cảnh còn trống hoặc chỉ có lời nhắc nhập nội dung sẽ được báo để sửa, không tự thay bằng mẫu. Giữ các kênh nhận tắt để kiểm tra MP4 trước; chỉ kênh có cấu hình và quyền hợp lệ mới có thể nhận nội dung. TikTok trong bản này gửi vào hộp thư để chủ tài khoản hoàn tất đăng; Instagram chưa có adapter xuất bản.
+
+Hai API mới là `POST /api/products/preview` và `POST /api/products/import`, cùng nhận JSON `{ "url": "https://shopee.vn/..." }`. Các API giữ nguyên ranh giới truy cập và Origin của Studio. Đây là bộ đọc metadata công khai, không phải kết nối Shopee Affiliate/Open Platform và không bảo đảm lấy được dữ liệu cho mọi URL.
+
+Kiểm tra thêm: `python -m unittest discover -s tests -p test_product_input.py` và `node tests/test_campaign_ui.cjs`.
+
 Trên máy cài Python 3.11+ và FFmpeg, chạy start.bat. Mở **Một link · Đa nền tảng**, lưu cấu hình một lần rồi dán link sản phẩm Shopee Việt Nam và bấm **Chạy quy trình**. Nếu sản phẩm đã nhập từ extension, dùng đúng URL nguồn hoặc link affiliate đã lưu. Với link mới, Studio đọc metadata và ảnh công khai của sản phẩm. Trang chỉ hiển thị nội dung sau đăng nhập hoặc chạy JavaScript có thể cần nhập qua extension một lần.
 
 Chọn kịch bản mẫu hoặc OpenAI, FFmpeg hoặc Muse, giọng đọc và các kênh nhận. Máy cần chạy Studio đến khi hoàn tất. Nút chạy cho phép gửi nội dung đến các kênh đã bật. Để tất cả kênh tắt nếu chỉ muốn dựng MP4. Facebook dùng Page đã cấu hình. YouTube có tùy chọn riêng tư, không công khai và công khai. Google Drive nhận MP4 vào thư mục đã chọn. TikTok nhận MP4 vào hộp thư để chủ kênh hoàn tất đăng. Zalo OA nhận bài viết sản phẩm và link với ảnh bìa cấu hình sẵn. Các token trong .env.example dùng OAuth/ứng dụng của bạn và phải còn hạn. Không có token nào đi kèm.
