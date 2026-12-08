@@ -556,10 +556,19 @@ def source_download():
         subprocess.run([sys.executable,str(ROOT/'build.py')],cwd=ROOT,check=True,capture_output=True)
     return FileResponse(target,filename='craftbyte-studio-source.zip')
 
+class FrontendStaticFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        # Revalidate mutable frontend files, including conditional 304 responses.
+        if path in {'', '.', 'catalog.json'} or Path(path).suffix.lower() in {'.html', '.js', '.css'}:
+            response.headers['Cache-Control'] = 'no-cache'
+        return response
+
+
 # Narrow asset routes: never serve the SQLite database or .env.
 app.mount('/media/assets',StaticFiles(directory=DATA/'assets'),name='assets')
 app.mount('/media/outputs',StaticFiles(directory=DATA/'outputs'),name='outputs')
-app.mount('/',StaticFiles(directory=ROOT/'dist',html=True),name='frontend')
+app.mount('/',FrontendStaticFiles(directory=ROOT/'dist',html=True),name='frontend')
 
 if __name__=='__main__':
     import uvicorn
