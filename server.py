@@ -309,9 +309,9 @@ def assets():
 async def upload_asset(file: UploadFile = File(...)):
     name = Path((file.filename or 'media').replace('\\','/')).name[:150]
     ext = Path(name).suffix.lower()
-    kind = 'image' if ext in {'.png','.jpg','.jpeg','.webp'} else 'audio' if ext in {'.mp3','.wav','.m4a','.ogg'} else 'video' if ext in {'.mp4','.webm','.mov'} else None
+    kind = 'image' if ext in {'.png','.jpg','.jpeg','.jfif','.webp'} else 'audio' if ext in {'.mp3','.wav','.m4a','.ogg'} else 'video' if ext in {'.mp4','.webm','.mov'} else None
     if kind is None:
-        raise HTTPException(415, 'Chỉ nhận PNG/JPG/WebP, MP3/WAV/M4A/OGG hoặc MP4/WebM/MOV.')
+        raise HTTPException(415, 'Chỉ nhận ảnh PNG/JPG/JPEG/JFIF/WebP, âm thanh MP3/WAV/M4A/OGG hoặc video MP4/WebM/MOV.')
     id = str(uuid.uuid4())
     path = DATA / 'assets' / (id + ext)
     n = 0

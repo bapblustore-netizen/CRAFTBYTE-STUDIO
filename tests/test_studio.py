@@ -57,6 +57,25 @@ class IntegrationTests(unittest.TestCase):
   self.assertNotEqual(self.client.get('/media/assets/../studio.sqlite3').status_code,200)
  def test_04_fake_image_rejected(self):
   self.assertEqual(self.client.post('/api/assets',files={'file':('bad.png',b'hello','image/png')}).status_code,415)
+ def test_04_jfif_image_normalized(self):
+  image=io.BytesIO();Image.new('RGB',(64,48),'#776633').save(image,format='JPEG')
+  response=self.client.post('/api/assets',files={'file':('product.jfif',image.getvalue(),'image/jpeg')})
+  self.assertEqual(response.status_code,200,response.text)
+  asset=response.json();path=server.DATA/'assets'/asset['file']
+  self.assertEqual(asset['kind'],'image');self.assertEqual(asset['name'],'product.jfif')
+  self.assertEqual(path.suffix,'.jpg');self.assertEqual(asset['url'],'/media/assets/'+path.name)
+  self.assertFalse(path.with_suffix('.jfif').exists());self.assertEqual(server.get('assets',asset['id']),asset)
+  with Image.open(path) as normalized:
+   self.assertEqual(normalized.format,'JPEG');self.assertEqual(normalized.size,(64,48));normalized.verify()
+  self.assertEqual(self.client.get(asset['url']).headers['content-type'],'image/jpeg')
+ def test_04_fake_jfif_rejected_without_persistence(self):
+  asset_ids={asset['id'] for asset in server.all_rows('assets')}
+  filenames={path.name for path in (server.DATA/'assets').iterdir()}
+  response=self.client.post('/api/assets',files={'file':('bad.jfif',b'not a JPEG image','image/jpeg')})
+  self.assertEqual(response.status_code,415,response.text)
+  self.assertEqual(response.json()['detail'],'File ảnh không hợp lệ.')
+  self.assertEqual({asset['id'] for asset in server.all_rows('assets')},asset_ids)
+  self.assertEqual({path.name for path in (server.DATA/'assets').iterdir()},filenames)
  def test_05_slideshow_real_mp4_and_package(self):
   j,path=self.run_job(self.p(image_id=self.picture,audio_id=self.audio,fields={'Giá hiển thị':'199.000 đ','Link affiliate':'https://example.com/item'}));info=probe(path);v=next(s for s in info['streams'] if s['codec_type']=='video')
   self.assertEqual((v['width'],v['height']),(720,1280));self.assertEqual(v['codec_name'],'h264');self.assertAlmostEqual(float(info['format']['duration']),2,delta=.2);self.assertTrue(any(s['codec_type']=='audio' for s in info['streams']))
