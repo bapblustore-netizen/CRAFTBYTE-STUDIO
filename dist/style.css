@@ -32,6 +32,9 @@ button:disabled:not([aria-busy=true]){cursor:not-allowed}
 .provider-row{flex-wrap:wrap}
 .provider-row>div,.provider-row>strong,.help-note,.notice{overflow-wrap:anywhere}
 .provider-row .buttons{margin-top:8px}
+/* Preserve conditional visibility and avoid empty status boxes. */
+[hidden]{display:none!important}
+.help-note:empty{padding:0;border:0;margin:0;background:none}
 .flow-reference img,.flow-video-preview{display:block;width:100%;max-width:100%;max-height:360px;object-fit:contain;border-radius:10px;background:var(--bg)}
 .flow-reference{margin:0 0 18px}.flow-reference figcaption,.flow-source-link{font-size:14px;overflow-wrap:anywhere}
 .flow-legacy,.flow-notes{overflow-wrap:anywhere}.flow-save-actions{margin-top:18px}

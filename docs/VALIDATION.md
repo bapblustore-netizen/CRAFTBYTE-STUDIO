@@ -30,6 +30,12 @@ Các bộ Python: `test_studio`, `test_automation`, `test_ai_settings`, `test_ca
 
 Có giá trị key/token chỉ xác nhận đã cấu hình. Track audio có trong file vẫn cần nghe đối chiếu, không tự chứng minh đã có đúng giọng/lời thoại. Gate mã nguồn và đóng gói đã đạt. Các phép thử live còn cần quyền/kết nối của provider; không thay chúng bằng test mock hoặc nhãn “đã cấu hình”. Trạng thái triển khai được đối chiếu riêng trên giao diện VPS sau khi phát hành.
 
+### Kiểm tra giao diện trên VPS sau bản sửa
+
+Bản sửa được merge qua PR #5 (commit triển khai `65e51ad6c9947bc5a18746d12346adadb0ecf99b`). Đã đối chiếu đủ 12 token JS/CSS với mã đã kiểm thử, thấy trạng thái backend kết nối và mở cả 22 module với tiêu đề/nội dung hợp lệ. Không ghi nhận lỗi JavaScript trong lượt kiểm tra. Bản nháp Flow giữ 3 cảnh và link affiliate; URL dự án, prompt có mục AUDIO và ghi chú lần thử vẫn còn sau khi lưu/tải lại.
+
+Trang xuất bản hiển thị Facebook, YouTube, TikTok và Zalo OA cần kết nối; không gửi bài thử. Lượt xem thực tế ở chiều rộng 1440 và 1038 px không thay thế kiểm thử thiết bị di động ở breakpoint 640 px. Lượt rà soát phát hiện CSS ghi đè thuộc tính `hidden` ở trường YouTube; bản sửa bổ sung giữ đúng trạng thái ẩn và bỏ viền ô thông báo rỗng.
+
 ## Lịch sử: kiểm thử v0.2 — 01/12/2026
 
 Phần dưới giữ kết quả của v0.2 tại ngày 01/12/2026. Số 20 studio, 29 kiểm thử Python và các giới hạn preview lúc đó không đại diện cho bản rà soát 08/12/2026 ở trên.
