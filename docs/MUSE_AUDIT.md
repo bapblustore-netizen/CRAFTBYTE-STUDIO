@@ -1,4 +1,16 @@
-# Muse audit — cập nhật v0.2
+# Muse audit
+
+## Muse web — 09/12/2026
+
+Luồng mặc định mới dùng tài khoản web tại `https://muse.ai/`. Studio giữ dự án, ảnh thật, prompt, bối cảnh, lời thoại và link affiliate; không đồng nhất phiên đăng nhập Muse web với useapi/muse2api. Thao tác tạo diễn ra trong Muse qua trình duyệt; sau đó MP4 được nhập lại vào Studio để kiểm tra và hậu kỳ. Không có công cụ MCP chính thức giữa ChatGPT và Muse được cấu hình trong bản này.
+
+Đã quan sát trang Usage của tài khoản: Free plan, 0% đã dùng và Additional tokens còn 1B trước lần thử. Đã gửi ảnh tham chiếu thật cùng đúng một yêu cầu quảng cáo đời thường cho cặp hộp xanh lá. Muse trả một video; trình xem xác nhận 10 giây, 720×1280. Khung hình quan sát được có hai hộp và thao tác đặt bằng tay trong bếp. Nút Save báo **Media saved**.
+
+Muse tự báo MP4 H.264 với track AAC, nhưng tại thời điểm ghi báo cáo chưa đối chiếu tệp này trên VPS, chưa nghe xác nhận câu thoại. Báo cáo mức dùng 2% sau lượt thử là thông tin Muse trả về, không được quy đổi thành giá cố định mỗi clip: tin nhắn kiểm tra/soạn prompt cũng đã diễn ra trong cùng phiên. Clip lệch thao tác đã yêu cầu: đặt hộp thay vì đẩy một chồng đã nằm sẵn. Đây là bản thử để duyệt, chưa đăng.
+
+Luồng Studio mới có mẫu đồ gia dụng/chó mèo, preview prompt dùng câu thoại mới nhất, chọn ảnh, URL Muse, nhập MP4, đo âm thanh bằng FFmpeg và chuyển sang Cắt video/Lồng tiếng/soạn bài. Lưu hoặc sao chép prompt không tạo video. Tạo dự án Muse con không nhận nhầm video Flow nguồn làm kết quả Muse. Quyền video/audio cần được kiểm tra trong từng tài khoản; token không tự chứng minh một tính năng được miễn phí.
+
+## Lịch sử adapter API — v0.2
 
 | Luồng | Mã nguồn craftbyte Studio | Chạy với tài khoản thật |
 |---|---|---|

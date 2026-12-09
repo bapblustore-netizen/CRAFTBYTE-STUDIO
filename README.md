@@ -1,5 +1,11 @@
 # craftbyte Studio
 
+## Muse web và luồng video có tiếng
+
+Mở **Muse · Quảng cáo đời thường** để lưu ảnh sản phẩm thật, bối cảnh, prompt và lời thoại; sao chép sang tài khoản tại `https://muse.ai/`, rồi nhập MP4 trả về. Mẫu đồ gia dụng/chó mèo giữ thông tin sản phẩm và không tự gọi nhà cung cấp. Mục API Muse cũ vẫn là lựa chọn riêng, có cấu hình và hạn mức riêng. Xem [brief bapblustore](examples/bapblustore-muse-lifestyle.md) và [trạng thái Muse](docs/MUSE_AUDIT.md).
+
+MP4 Flow/Muse có thể đo tín hiệu âm thanh bằng FFmpeg tại VPS (tối đa 60 giây đầu, không gọi AI). Có track hoặc tín hiệu không chứng minh lời nói đúng. Caption mặc định của Flow/Muse/Cắt video không lấy ghi chú cảnh cũ; caption do người dùng biên tập vẫn được giữ. Cầu nối MCP dùng chung dữ liệu VPS được mô tả trong [MCP_BRIDGE](docs/MCP_BRIDGE.md); cần cấu hình owner và secret thực tế mới hoạt động live.
+
 Trên bản web có backend, mở **Cài đặt → Kết nối AI dùng chung** để lưu khóa và model OpenAI, Gemini, Muse, ElevenLabs hoặc chọn model Ollama/Whisper. Studio lưu các thay đổi trong thư mục dữ liệu riêng của máy chủ. Giá trị đã lưu ở đây được ưu tiên hơn biến môi trường tương ứng và áp dụng cho các tác vụ mới. Sau khi lưu khóa ElevenLabs, Studio nạp danh sách giọng dùng chung. Các dịch vụ tự lưu trữ như muse2api và Ollama cần chạy trên máy chủ.
 
 

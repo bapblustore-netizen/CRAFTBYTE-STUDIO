@@ -12,15 +12,87 @@ from integrations import FacebookAPI
 from media import probe
 
 
+_TITLE_ONLY_CAPTION_STUDIOS = frozenset({"flow", "muse", "clip"})
+
+
+def _project_caption_body(project, include_scenes=True):
+    texts = [project.get("title", "").strip()]
+    if include_scenes:
+        texts.extend((scene.get("text") or "").strip() for scene in project.get("scenes", []))
+    return "\n".join(text for text in texts if text)
+
+
 def project_caption_parts(project):
-    """Copy from the rendered project snapshot, preserving an explicit link footer."""
+    """Build default copy from a snapshot, excluding unrendered Flow/clip notes."""
     fields = project.get("fields") or {}
     affiliate = (fields.get("Link affiliate") or "").strip()
     link = affiliate or (fields.get("Link sản phẩm") or "").strip() or (fields.get("URL nguồn") or "").strip()
-    body = "\n".join(text for text in [project.get("title", "").strip(),
-                     *((scene.get("text") or "").strip() for scene in project.get("scenes", []))] if text)
+    body = _project_caption_body(project, project.get("studio") not in _TITLE_ONLY_CAPTION_STUDIOS)
     footer = "\n".join(text for text in [link, "Có liên kết tiếp thị." if affiliate else ""] if text)
     return body, footer
+
+
+def project_caption_metadata(project):
+    """Capture generated copy and its provenance from the same source snapshot."""
+    body, footer = project_caption_parts(project)
+    return dict(caption_body=body, caption_footer=footer, caption_origin="project",
+                caption_studio=project.get("studio", ""),
+                caption_title=_project_caption_body(project, include_scenes=False))
+
+
+def can_refresh_project_caption(asset, source_project=None):
+    """Allow writes only to absent or verifiably project-generated caption copy.
+
+    For unmarked legacy data, the caller supplies the previous saved project or
+    immutable output snapshot. Both body and footer must match that source;
+    checking against a newly edited project cannot authorize replacing copy.
+    """
+    if "caption" in asset:
+        return False
+    if "caption_origin" in asset:
+        return asset["caption_origin"] == "project"
+    fields = {"caption_body", "caption_footer", "caption_studio", "caption_title"}
+    if not fields.intersection(asset):
+        return True
+    if (not isinstance(source_project, dict) or not source_project.get("id")
+            or asset.get("project_id") != source_project["id"]
+            or not isinstance(asset.get("caption_body"), str)
+            or not isinstance(asset.get("caption_footer"), str)):
+        return False
+    body, footer = project_caption_parts(source_project)
+    return (asset["caption_footer"] == footer
+            and asset["caption_body"] in {body, _project_caption_body(source_project)})
+
+
+def asset_caption_defaults(asset, source_project=None):
+    """Project safe asset defaults without mutating stored or user-authored copy.
+
+    New derived assets may record caption_origin='project', caption_studio and
+    caption_title from their source snapshot. Unmarked legacy assets are only
+    changed when their body exactly matches the old generator for the matching
+    source project. The saved affiliate footer is never recomputed from a later
+    project. Explicit captions, user provenance and unknown bodies stay intact.
+    """
+    result = dict(asset)
+    if (asset.get("kind") != "video" or "caption" in asset
+            or not isinstance(asset.get("caption_body"), str)
+            or not isinstance(asset.get("caption_footer"), str)):
+        return result
+    origin = asset.get("caption_origin")
+    if origin == "project":
+        if (asset.get("caption_studio") in _TITLE_ONLY_CAPTION_STUDIOS
+                and isinstance(asset.get("caption_title"), str)):
+            result["caption_body"] = asset["caption_title"].strip()
+        return result
+    if origin is not None or not isinstance(source_project, dict):
+        return result
+    if (source_project.get("studio") not in _TITLE_ONLY_CAPTION_STUDIOS
+            or not source_project.get("id")
+            or asset.get("project_id") != source_project["id"]):
+        return result
+    if asset["caption_body"] == _project_caption_body(source_project):
+        result["caption_body"] = _project_caption_body(source_project, include_scenes=False)
+    return result
 
 
 def caption_limit(channel, publication=None):

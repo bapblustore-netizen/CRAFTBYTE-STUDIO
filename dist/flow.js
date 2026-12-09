@@ -4,6 +4,8 @@ const FLOW_HOME = 'https://flow.google.com/';
 const FLOW_PROMPT_FIELD = 'Prompt chuyển động';
 const FLOW_URL_FIELD = 'URL dự án Google Flow';
 let flowUploadingProject = '';
+const flowAudioChecks = new Map();
+let flowAudioChecking = null;
 
 function flowProjectUrl(value) {
   const raw = String(value || '').trim();
@@ -65,7 +67,8 @@ function flowVideoPreview(project) {
   const stored = saved?.video_id === asset.id;
   return '<p class="pill" role="status">' + (stored ? 'Đã gắn MP4 vào dự án' : 'MP4 đã chọn · chưa lưu') + '</p>' +
     '<video class="flow-video-preview" controls preload="metadata" src="' + esc(asset.url) + '" aria-label="Xem clip ' + esc(asset.name) + '"></video>' +
-    '<p class="muted">' + esc(asset.name) + '</p>' + flowAudioStatus(asset) +
+    '<p class="muted">' + esc(asset.name) + '</p><div id="flow-audio-status">' + flowAudioStatus(asset) + '</div>' +
+    '<div id="flow-audio-check">' + flowAudioCheckPanel(asset) + '</div>' +
     '<a class="btn small" href="' + esc(asset.url) + '" download>Tải MP4 đã nhập</a>';
 }
 
@@ -76,6 +79,97 @@ function flowAudioStatus(asset) {
     return '<div class="notice" role="status"><strong>MP4 không có track âm thanh.</strong><p>Clip vẫn được giữ trong dự án. Bạn có thể tải bản có tiếng từ Flow hoặc chọn bản thu đã có để ghép trong Lồng tiếng video.</p>' +
       button('Mở Lồng tiếng video', 'flow-open-dubbing', 'small', 'type="button"') + '</div>';
   return '<p class="help-note" role="status">Chưa xác minh track âm thanh của tệp này. Bấm Lưu MP4 đã chọn để máy chủ kiểm tra, rồi phát clip để nghe thử.</p>';
+}
+
+function flowAudioKey(asset) {
+  return [asset.id, asset.url, asset.size ?? '', asset.duration ?? ''].join('|');
+}
+
+function flowAudioCheckPanel(asset) {
+  const cached = flowAudioChecks.get(asset.id);
+  const state = cached?.key === flowAudioKey(asset) ? cached : null;
+  const result = state?.result;
+  const pending = flowAudioChecking?.assetId === asset.id;
+  const label = pending ? 'Đang kiểm tra âm thanh…' : result || state?.error ? 'Kiểm tra âm thanh lại' : 'Kiểm tra âm thanh';
+  let content = '';
+  if (pending) content = '<p role="status">Đang đo âm lượng và khoảng lặng; tối đa 30 giây xử lý.</p>';
+  else if (state?.error) content = '<p class="notice" role="status">' + esc(state.error) + '</p>';
+  else if (result) {
+    const labels = {signal:'Phát hiện tín hiệu âm thanh', silence:'Âm thanh dưới ngưỡng đo', no_audio:'Không có track âm thanh', unknown:'Chưa xác định được âm thanh'};
+    content = '<p role="status"><strong>' + labels[result.status] + '</strong></p>';
+    if (['signal','silence'].includes(result.status)) {
+      const level = value => value === null ? 'không có số đo' : value.toFixed(1) + ' dBFS';
+      content += '<p>Âm lượng trung bình: ' + level(result.mean_dbfs) + ' · Đỉnh: ' + level(result.peak_dbfs) +
+        '<br>Khoảng lặng: ' + result.silence_seconds.toFixed(2) + ' giây (' + (result.silence_fraction * 100).toFixed(1) + '%), ngưỡng ' + result.threshold_dbfs.toFixed(0) + ' dBFS.</p>' +
+        '<p>Đã đo ' + result.analyzed_seconds.toFixed(2) + ' giây của track đầu tiên; clip dài ' + result.source_duration.toFixed(2) + ' giây.' +
+        (result.complete ? '' : ' <strong>Kết quả chưa bao phủ toàn bộ clip.</strong>') + '</p>';
+    }
+    content += '<p class="help-note">' + esc(result.note) + '</p><p class="muted">Kiểm tra lúc ' + esc(new Date(result.checked_at).toLocaleString('vi-VN')) + '.</p>';
+  }
+  return '<div class="buttons">' + button(label, 'flow-check-audio', 'small', 'type="button" ' + (flowAudioChecking ? 'disabled' : '')) + '</div>' +
+    (flowAudioChecking && !pending ? '<p class="help-note">Đang kiểm tra một tệp khác. Chờ hoàn tất để kiểm tra tệp này.</p>' : '') +
+    '<div aria-live="polite">' + content + '</div>' +
+    '<p class="help-note">Đo cục bộ bằng FFmpeg, tối đa 60 giây đầu của track âm thanh đầu tiên. Có tín hiệu không xác nhận có lời nói, ngôn ngữ hay chất lượng nghe; hãy phát clip để nghe thử.</p>';
+}
+
+function flowAudioResult(value, assetId) {
+  const number = (input, min, max, nullable=false) => (nullable && input === null) || (typeof input === 'number' && Number.isFinite(input) && input >= min && input <= max);
+  if (!value || value.asset_id !== assetId || !['signal','silence','no_audio','unknown'].includes(value.status) ||
+      ![true,false,null].includes(value.has_audio) || typeof value.complete !== 'boolean' ||
+      !number(value.mean_dbfs,-300,0,true) || !number(value.peak_dbfs,-300,0,true) ||
+      !number(value.silence_seconds,0,60,true) || !number(value.silence_fraction,0,1,true) ||
+      !number(value.analyzed_seconds,0,60.001) || !number(value.source_duration,0,3600,true) ||
+      !number(value.threshold_dbfs,-120,0) || typeof value.note !== 'string' || value.note.length > 2000 ||
+      typeof value.checked_at !== 'string' || !Number.isFinite(Date.parse(value.checked_at))) throw new Error('Thiếu kết quả kiểm tra hợp lệ.');
+  if ((value.status === 'no_audio' && value.has_audio !== false) ||
+      (['signal','silence'].includes(value.status) && (value.has_audio !== true || !value.source_duration ||
+        !value.analyzed_seconds || value.silence_seconds === null || value.silence_fraction === null))) throw new Error('Kết quả kiểm tra chưa đầy đủ.');
+  return value;
+}
+
+function flowUpdateAudioPanel(projectId, assetId) {
+  const form = document.getElementById('studio-form');
+  if (draft?.studio !== 'flow' || draft.id !== projectId || draft.video_id !== assetId ||
+      form?.dataset.studio !== 'flow' || form.dataset.project !== projectId) return;
+  const asset = flowAsset(assetId, 'video');
+  if (!asset) return;
+  const status = document.getElementById('flow-audio-status');
+  const panel = document.getElementById('flow-audio-check');
+  if (status) status.innerHTML = flowAudioStatus(asset);
+  if (panel) panel.innerHTML = flowAudioCheckPanel(asset);
+}
+
+async function flowCheckAudio() {
+  if (!requireLocal()) return;
+  // One explicit check at a time, including double clicks and route changes.
+  if (flowAudioChecking) return;
+  const project = flowCurrentProject();
+  const asset = flowAsset(project.video_id, 'video');
+  if (!asset) throw new Error('Chọn MP4 còn trong thư viện trước khi kiểm tra âm thanh.');
+  const request = {projectId:project.id, assetId:asset.id, key:flowAudioKey(asset)};
+  flowAudioChecking = request;
+  const state = {key:request.key, result:null, error:''};
+  flowAudioChecks.set(asset.id, state);
+  flowUpdateAudioPanel(request.projectId, request.assetId);
+  try {
+    const result = flowAudioResult(await api('/assets/' + encodeURIComponent(asset.id) + '/audio-check', 'POST'), asset.id);
+    // The response is scoped to the original immutable asset, never the newly
+    // selected clip or another project's form. Unsaved draft fields stay intact.
+    const currentAsset = flowAsset(asset.id, 'video');
+    if (currentAsset && flowAudioKey(currentAsset) === request.key) {
+      state.result = result;
+      if (typeof result.has_audio === 'boolean') currentAsset.has_audio = result.has_audio;
+    }
+  } catch {
+    state.error = 'Chưa nhận được kết quả kiểm tra âm thanh. Tệp vẫn giữ nguyên; bạn có thể nghe thử hoặc kiểm tra lại.';
+  } finally {
+    if (flowAudioChecking === request) flowAudioChecking = null;
+    flowUpdateAudioPanel(request.projectId, request.assetId);
+    // A different Flow clip may now be visible. Only refresh its own cached
+    // status/buttons; do not show the old asset's result or reset its preview.
+    if (draft?.studio === 'flow' && (draft.id !== request.projectId || draft.video_id !== request.assetId))
+      flowUpdateAudioPanel(draft.id, draft.video_id);
+  }
 }
 
 function flowLegacyScenes(project) {
@@ -200,6 +294,7 @@ function flowBrief(project) {
 }
 
 Object.assign(actions, {
+  'flow-check-audio': flowCheckAudio,
   'flow-save': async () => { await flowSave(); await render(); },
   'flow-template-prompt': () => {
     const project = flowCurrentProject();
@@ -276,7 +371,7 @@ Object.assign(actions, {
         syncDraft();
         hasNewEdits = JSON.stringify(draft.fields) !== JSON.stringify(candidate.fields) ||
           draft.image_id !== candidate.image_id || draft.ratio !== candidate.ratio;
-        draft = hasNewEdits ? {...draft, video_id:asset.id} : saved;
+        draft = hasNewEdits ? {...draft, video_id:asset.id, revision:saved.revision} : saved;
         await render();
       }
       persist();

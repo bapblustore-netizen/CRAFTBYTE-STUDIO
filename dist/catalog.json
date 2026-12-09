@@ -29,14 +29,18 @@
   },
   {
     "id": "muse",
-    "title": "Muse Studio",
-    "headline": "Từ ảnh sản phẩm đến video AI.",
+    "title": "Muse · Quảng cáo đời thường",
+    "headline": "Soạn câu chuyện. Giữ đúng sản phẩm.",
     "group": "video",
     "icon": "music",
-    "description": "Tạo video từ prompt và ảnh qua Muse adapter, theo dõi tác vụ và tự tải kết quả.",
+    "description": "Chuẩn bị prompt, lời thoại và ảnh cho Muse web; nhập MP4 để kiểm tra tiếng và tiếp tục hậu kỳ.",
     "fields": [
-      "Tên video",
-      "Ý tưởng hình ảnh"
+      "Tên ý tưởng",
+      "Prompt Muse",
+      "Lời thoại",
+      "Bối cảnh đời thường",
+      "URL dự án Muse",
+      "Ghi chú lần thử"
     ],
     "engine": "external"
   },

@@ -52,21 +52,22 @@ async function openLinkedStep(targetId, output) {
     asset = await api('/linked-assets/' + output,'POST',{});
     if (!assets.some(item => item.id === asset.id)) assets.unshift(asset);
   }
-  if (target.id === 'muse' && !asset) {
-    if (canOpen()) {
-      museSource = source.id;
-      navigate('muse');
-    } else toast('Bước nguồn đã lưu. Mở lại dự án để tiếp tục sang Muse; nội dung đang chỉnh được giữ nguyên.');
-    return;
-  }
-  const next = makeDraft(target.id === 'muse' ? 'images' : target.id);
+  const next = makeDraft(target.id);
   const schema = catalog.find(item => item.id === next.studio);
   next.root_id = projectRoot(source);
   next.title = source.title;
   for (const key of ['brand','accent','style','ratio','image_id','audio_id','video_id','voice','scenes','product_data'])
     if (source[key] !== undefined) next[key] = structuredClone(source[key]);
+  if (next.studio === 'muse') {
+    // A sibling's media is not a returned Muse result; keep it on the source step.
+    next.video_id = '';
+    next.audio_id = '';
+    next.voice = 'none';
+  }
   next.fields = Object.fromEntries(schema.fields.filter(key => key in source.fields).map(key => [key,source.fields[key]]));
   next.fields[schema.fields[0]] ||= source.title;
+  if (next.studio === 'muse' && 'Ý tưởng hình ảnh' in source.fields)
+    next.fields['Ý tưởng hình ảnh'] = source.fields['Ý tưởng hình ảnh'];
   for (const key of ['URL nguồn','Link sản phẩm','Link affiliate'])
     if (source.fields[key]) next.fields[key] = source.fields[key];
   if (asset) next[asset.kind + '_id'] = asset.id;
@@ -86,7 +87,7 @@ async function openLinkedStep(targetId, output) {
   }
   draft = saved;
   if (target.id === 'muse') museSource = saved.id;
-  navigate(target.id === 'muse' ? 'muse' : 'project/' + saved.id);
+  navigate('project/' + saved.id);
 }
 
 let museSource = '';

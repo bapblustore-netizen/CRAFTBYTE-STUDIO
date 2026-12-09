@@ -1,0 +1,189 @@
+"""Default publication copy must not expose retained production notes."""
+from copy import deepcopy
+from pathlib import Path
+import sys
+import unittest
+import uuid
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import video_publication as publication
+
+
+class CaptionDefaultsTest(unittest.TestCase):
+    def project(self, studio="flow"):
+        return {
+            "id": "source-project", "studio": studio, "title": "Sản phẩm đã duyệt",
+            "fields": {
+                "Ý tưởng": "Ghi chú nội bộ: thử góc máy khác.",
+                "Prompt chuyển động": "INTERNAL PROMPT: camera and retry instructions",
+                "Ghi chú lần thử": "Ghi chú nội bộ: lần thử chưa đạt.",
+                "Link sản phẩm": "https://shopee.vn/product/10/20",
+                "Link affiliate": "https://s.shopee.vn/original",
+            },
+            "scenes": [{"text": "Ghi chú nội bộ: kiểm tra camera và dựng lại."}],
+        }
+
+    def asset(self, project):
+        return {
+            "id": "saved-video", "kind": "video", "project_id": project["id"],
+            "caption_body": project["title"] + "\n" + project["scenes"][0]["text"],
+            "caption_footer": "https://s.shopee.vn/original\nCó liên kết tiếp thị.",
+        }
+
+    def test_flow_and_clip_default_to_title_without_exposing_notes(self):
+        for studio in ("flow", "clip"):
+            with self.subTest(studio=studio):
+                project = self.project(studio)
+                original = deepcopy(project)
+                body, footer = publication.project_caption_parts(project)
+                self.assertEqual(body, project["title"])
+                self.assertEqual(footer, "https://s.shopee.vn/original\nCó liên kết tiếp thị.")
+                self.assertNotIn("Ghi chú nội bộ", publication.fit_caption(body, footer))
+                self.assertEqual(project, original)
+
+    def test_product_still_includes_approved_scene_copy(self):
+        project = self.project("product")
+        project["scenes"] = [{"text": "Lời giới thiệu đã duyệt."}, {"text": "  Chi tiết sản phẩm.  "}]
+        body, footer = publication.project_caption_parts(project)
+        self.assertEqual(body, "Sản phẩm đã duyệt\nLời giới thiệu đã duyệt.\nChi tiết sản phẩm.")
+        self.assertNotIn("Ghi chú nội bộ", body)
+        self.assertEqual(footer, "https://s.shopee.vn/original\nCó liên kết tiếp thị.")
+
+    def test_metadata_captures_copy_and_provenance_from_one_snapshot(self):
+        for studio in ("flow", "clip", "product"):
+            with self.subTest(studio=studio):
+                project = self.project(studio)
+                original = deepcopy(project)
+                body, footer = publication.project_caption_parts(project)
+                self.assertEqual(publication.project_caption_metadata(project), {
+                    "caption_body": body, "caption_footer": footer,
+                    "caption_origin": "project", "caption_studio": studio,
+                    "caption_title": project["title"],
+                })
+                self.assertEqual(project, original)
+
+    def test_empty_or_explicitly_generated_metadata_can_be_refreshed(self):
+        for asset in ({"id": "new-video", "kind": "video"},
+                      {"id": "generated-video", "caption_origin": "project"},
+                      {**self.asset(self.project()), "caption_origin": "project"}):
+            with self.subTest(asset=asset):
+                self.assertTrue(publication.can_refresh_project_caption(asset))
+
+    def test_explicit_user_or_unknown_origin_never_authorizes_caption_writes(self):
+        project = self.project()
+        original = self.asset(project)
+        cases = [{**original, "caption": caption} for caption in ("Đã biên tập", "", None)]
+        cases += [{**original, "caption_origin": origin} for origin in ("user", "unknown", "", None)]
+        cases += [{"caption_origin": "user"}, {"caption_origin": "unknown"},
+                  {**original, "caption_origin": "project", "caption": ""}]
+        for asset in cases:
+            with self.subTest(asset=asset):
+                self.assertFalse(publication.can_refresh_project_caption(asset, project))
+
+    def test_verified_legacy_old_and_current_defaults_can_be_refreshed(self):
+        for studio in ("flow", "clip", "product"):
+            with self.subTest(studio=studio):
+                project = self.project(studio)
+                legacy = self.asset(project)
+                original = deepcopy(legacy)
+                self.assertTrue(publication.can_refresh_project_caption(legacy, project))
+                body, footer = publication.project_caption_parts(project)
+                current = {**legacy, "caption_body": body, "caption_footer": footer}
+                self.assertTrue(publication.can_refresh_project_caption(current, project))
+                self.assertEqual(legacy, original)
+        # A title-only product caption with scenes was never generated by either rule.
+        project = self.project("product")
+        self.assertFalse(publication.can_refresh_project_caption(
+            {**self.asset(project), "caption_body": project["title"]}, project))
+
+    def test_legacy_refresh_requires_exact_body_footer_and_prior_identity(self):
+        project = self.project()
+        asset = self.asset(project)
+        for source in (None, {**project, "id": "another-project"}, {**project, "id": ""},
+                       {**project, "title": "Tên vừa sửa"},
+                       {**project, "fields": {"Link affiliate": "https://s.shopee.vn/later-edit"}}):
+            with self.subTest(source=source):
+                self.assertFalse(publication.can_refresh_project_caption(asset, source))
+        for changed in ({**asset, "caption_body": "Nội dung do người dùng biên tập."},
+                        {**asset, "caption_footer": asset["caption_footer"] + "\n"},
+                        {**asset, "caption_footer": "https://s.shopee.vn/custom"},
+                        {**asset, "caption_body": None},
+                        {"project_id": project["id"], "caption_title": project["title"]},
+                        {"project_id": project["id"], "caption_body": asset["caption_body"]}):
+            with self.subTest(asset=changed):
+                self.assertFalse(publication.can_refresh_project_caption(changed, project))
+
+    def test_legacy_asset_sanitizes_only_body_and_keeps_saved_footer(self):
+        for studio in ("flow", "clip"):
+            with self.subTest(studio=studio):
+                project = self.project(studio)
+                asset = self.asset(project)
+                # A later project link must never replace the asset's original footer.
+                project["fields"]["Link affiliate"] = "https://s.shopee.vn/later-edit"
+                asset["caption_footer"] += "\n"
+                original = deepcopy(asset)
+                result = publication.asset_caption_defaults(asset, project)
+                self.assertEqual(result["caption_body"], "Sản phẩm đã duyệt")
+                self.assertEqual(result["caption_footer"], original["caption_footer"])
+                self.assertNotIn("later-edit", result["caption_footer"])
+                self.assertEqual(asset, original)
+
+    def test_explicit_or_unknown_caption_is_preserved(self):
+        project = self.project()
+        legacy = self.asset(project)
+        cases = [
+            {**legacy, "caption": "Caption do người dùng viết."},
+            {**legacy, "caption": ""},
+            {**legacy, "caption_origin": "user"},
+            {**legacy, "caption_body": "Lời đăng đã biên tập riêng."},
+        ]
+        for asset in cases:
+            with self.subTest(asset=asset):
+                self.assertEqual(publication.asset_caption_defaults(asset, project), asset)
+
+    def test_stored_provenance_uses_original_title_without_live_project(self):
+        project = self.project()
+        asset = {**self.asset(project), "caption_origin": "project",
+                 "caption_studio": "flow", "caption_title": project["title"]}
+        project["title"] = "Tên đã thay sau đó"
+        project["scenes"] = [{"text": "Nội dung khác"}]
+        for source in (None, project):
+            with self.subTest(source=source):
+                result = publication.asset_caption_defaults(asset, source)
+                self.assertEqual(result["caption_body"], "Sản phẩm đã duyệt")
+                self.assertEqual(result["caption_footer"], asset["caption_footer"])
+        asset["caption"] = "Nội dung được chủ động chọn."
+        self.assertEqual(publication.asset_caption_defaults(asset), asset)
+
+    def test_unrelated_or_unverifiable_assets_are_unchanged(self):
+        project = self.project()
+        asset = self.asset(project)
+        for source in (None, {**project, "id": "another-project"},
+                       {**project, "studio": "product"}, {**project, "title": "Changed title"}):
+            with self.subTest(source=source):
+                self.assertEqual(publication.asset_caption_defaults(asset, source), asset)
+        for value in ({**asset, "kind": "audio"}, {**asset, "caption_footer": None},
+                      {**asset, "caption_origin": "project"}):
+            with self.subTest(asset=value):
+                self.assertEqual(publication.asset_caption_defaults(value, project), value)
+
+    def test_explicit_publication_caption_remains_the_users_choice(self):
+        storage = Mock()
+        storage.AUTOMATION.source_path.return_value = Mock(suffix=".mp4", is_file=Mock(return_value=True))
+        storage.get.return_value = {**self.asset(self.project()), "url": "/media/assets/video.mp4"}
+        body = publication.Publication(
+            request_id=uuid.uuid4(), source="asset", job_id=uuid.uuid4(), mode="short",
+            targets=["youtube"], title="Tiêu đề đăng", caption="Nội dung đã biên tập để đăng.",
+        )
+        probe = {"format": {"duration": "8"}, "streams": [
+            {"codec_type": "video", "width": 1080, "height": 1920}]}
+        with patch("video_publication.probe", return_value=probe), patch("video_publication.missing", return_value=[]):
+            run = publication.publication_run(storage, body)
+        self.assertEqual(run["caption"], body.caption)
+        self.assertNotIn("caption_body", run)
+        self.assertEqual(publication.destination_caption(run, "youtube"), body.caption)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -4,7 +4,7 @@ from pathlib import Path
 items=[
 ('product','Video bán hàng','Sản phẩm thành câu chuyện.','video','shopping-bag','Tạo video giới thiệu sản phẩm, thẻ giá và lời kêu gọi hành động.',['Tên sản phẩm','Giá hiển thị','Điểm nổi bật','Link sản phẩm','Link affiliate'],'slideshow'),
 ('batch','Video hàng loạt','Một ý tưởng. Nhiều khả năng.','video','layers','Mỗi dòng là một dự án riêng; theo dõi toàn bộ trong hàng đợi.',['Danh sách ý tưởng'],'batch'),
-('muse','Muse Studio','Từ ảnh sản phẩm đến video AI.','video','music','Tạo video từ prompt và ảnh qua Muse adapter, theo dõi tác vụ và tự tải kết quả.',['Tên video','Ý tưởng hình ảnh'],'external'),
+('muse','Muse · Quảng cáo đời thường','Soạn câu chuyện. Giữ đúng sản phẩm.','video','music','Chuẩn bị prompt, lời thoại và ảnh cho Muse web; nhập MP4 để kiểm tra tiếng và tiếp tục hậu kỳ.',['Tên ý tưởng','Prompt Muse','Lời thoại','Bối cảnh đời thường','URL dự án Muse','Ghi chú lần thử'],'external'),
 ('workflow','Workflow','Thiết kế cách bạn sáng tạo.','video','workflow','Sắp xếp các cảnh, chỉnh lời dẫn và xuất workflow JSON.',['Tên workflow','Ý tưởng'],'slideshow'),
 ('game','Dựng game','Quy trình dựng game','creative','workflow','Lên thiết kế, chuẩn bị tài nguyên, theo dõi bản chơi thử và làm trailer.',['Tên game','Ý tưởng và cơ chế chơi','Tài nguyên hình ảnh và âm thanh','Bản dựng và cách chạy','Kết quả chơi thử','Bản phát hành'],'planning'),
 ('images','Ảnh AI','Biến trí tưởng tượng thành hình ảnh.','creative','image','Viết prompt, chọn phong cách và tạo ảnh bằng Gemini khi có cấu hình.',['Tên bộ ảnh','Mô tả hình ảnh'],'image'),
