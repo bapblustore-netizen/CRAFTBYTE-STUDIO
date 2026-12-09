@@ -42,7 +42,7 @@ async function runButtonAction(buttonEl, action) {
  try { return await action(); }
  finally { pendingButtons.delete(buttonEl);buttonEl.disabled=false;buttonEl.removeAttribute('aria-busy'); }
 }
-function draftSignature(project){if(!project)return '';const {updated,...content}=project;return JSON.stringify(content);}
+function draftSignature(project){if(!project)return '';const {updated,revision,...content}=project;return JSON.stringify(content);}
 function refreshPendingScripts(){
  $('#pending-script-results')?.remove();
  if(!pendingScriptResults.size||!$('#main'))return;
@@ -55,7 +55,7 @@ async function requestProjectScript(provider='openai'){
  const source=structuredClone(await saveDraft(true));
  const signature=draftSignature(source);
  toast((provider==='gemini'?'Gemini':'OpenAI')+' đang viết kịch bản…');
- const response=await api('/script','POST',{project_id:source.id,provider});
+ const response=await api('/script','POST',{project_id:source.id,provider,expected_revision:source.revision});
  if(!Array.isArray(response.scenes)||!response.scenes.length)throw new Error('Máy chủ chưa trả về kịch bản hợp lệ.');
  if(draft?.id===source.id)syncDraft();
  if(draft?.id===source.id&&current===source.studio&&navigationRevision===revision&&draftSignature(draft)===signature){
@@ -152,7 +152,7 @@ async function saveDraft(silent=false){
  const source=structuredClone(draft),signature=draftSignature(source);
  const savedProject=local?await api('/projects','POST',source):source;
  let newerEdits=false;
- if(draft?.id===source.id){syncDraft();newerEdits=draftSignature(draft)!==signature;if(!newerEdits)draft=savedProject;}
+ if(draft?.id===source.id){syncDraft();newerEdits=draftSignature(draft)!==signature;if(!newerEdits)draft=savedProject;else if('revision' in savedProject)draft.revision=savedProject.revision;}
  const i=projects.findIndex(project=>project.id===savedProject.id);
  if(i>=0)projects[i]=structuredClone(savedProject);else projects.unshift(structuredClone(savedProject));
  persist();sidebar();if(!silent)toast(newerEdits?'Đã lưu phiên bản khi bạn bấm. Các chỉnh sửa mới hơn vẫn cần lưu.':'Đã lưu '+savedProject.title+'.');return savedProject;

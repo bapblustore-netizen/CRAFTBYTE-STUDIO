@@ -81,7 +81,7 @@ class IntegrationTests(unittest.TestCase):
   self.assertEqual((v['width'],v['height']),(720,1280));self.assertEqual(v['codec_name'],'h264');self.assertAlmostEqual(float(info['format']['duration']),2,delta=.2);self.assertTrue(any(s['codec_type']=='audio' for s in info['streams']))
   r=self.client.get(f"/api/jobs/{j['id']}/package");self.assertEqual(r.status_code,200)
   with zipfile.ZipFile(io.BytesIO(r.content)) as z:
-   self.assertEqual(set(z.namelist()),{'video.mp4','project.json','caption.txt','subtitles.srt'});self.assertIn('hoa hồng',z.read('caption.txt').decode());self.assertIn('00:00:02,000',z.read('subtitles.srt').decode())
+   self.assertEqual(set(z.namelist()),{'video.mp4','project.json','caption.txt','subtitles.srt'});self.assertIn('Có liên kết tiếp thị.',z.read('caption.txt').decode());self.assertIn('https://example.com/item',z.read('caption.txt').decode());self.assertIn('00:00:02,000',z.read('subtitles.srt').decode())
  def test_16_per_scene_images_and_stage_events(self):
   Image.new('RGB',(200,300),'red').save(self.tmp/'red.png');Image.new('RGB',(200,300),'blue').save(self.tmp/'blue.png')
   red=self.upload('red.png','image/png');blue=self.upload('blue.png','image/png')

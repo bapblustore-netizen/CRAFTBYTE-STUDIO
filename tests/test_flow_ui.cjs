@@ -13,7 +13,7 @@ const flowUrl = 'https://flow.google.com/project/c2ba6aa2-0ce5-462d-aa4d-810e69e
 const photo = {id:'photo', kind:'image', name:'Sản phẩm thật.jpg', file:'photo.jpg', url:'/media/assets/photo.jpg'};
 const clip = {id:'flow-clip', kind:'video', name:'Flow clip.mp4', file:'flow-clip.mp4', url:'/media/assets/flow-clip.mp4', has_audio:true};
 const fixture = {
-  id:projectId, root_id:rootId, studio:'flow', title:'Bản nháp <script>bad</script>', ratio:'9:16', image_id:photo.id, video_id:'',
+  id:projectId, root_id:rootId, studio:'flow', title:'Bản nháp <script>bad</script>', revision:'a'.repeat(64), ratio:'9:16', image_id:photo.id, video_id:'',
   fields:{'Tên kịch bản':'Bản nháp <script>bad</script>', 'Ý tưởng':'Nội dung cũ <img src=x onerror=bad()>',
     'Link sản phẩm':'https://shopee.vn/product/1/2', 'URL nguồn':'https://shopee.vn/product/1/2',
     'Link affiliate':'https://s.shopee.vn/real-affiliate', 'URL dự án Google Flow':flowUrl},
@@ -26,7 +26,8 @@ function harness() {
   const form = {dataset:{studio:'flow',project:projectId}};
   const input = {files:[{name:'flow.mp4',size:4096}], disabled:false, value:'flow.mp4'};
   const nodes = {'studio-form':form, 'flow-return-file':input, 'flow-return-status':{textContent:''},
-    'flow-open-google':{}, 'flow-url-error':{textContent:''}, 'flow-image-preview':{innerHTML:''}, 'flow-video-preview':{innerHTML:''}};
+    'flow-open-google':{}, 'flow-url-error':{textContent:''}, 'flow-image-preview':{innerHTML:''}, 'flow-video-preview':{innerHTML:''},
+    'flow-audio-check':{innerHTML:''}, 'flow-audio-status':{innerHTML:''}};
   const controls = {'#studio-form [name="f2"]':{value:''}, '#studio-form [name="video_id"]':{innerHTML:''}, '[data-action="flow-import-video"]':{disabled:false}};
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   class FormData { constructor(){ this.values=[]; } append(...args){ this.values.push(args); } }
@@ -46,7 +47,7 @@ function harness() {
     calls.push({path,method,body:body instanceof FormData ? body : structuredClone(body)});
     if(path==='/assets' && method==='POST') return structuredClone(clip);
     if(path==='/assets') return structuredClone(context.assets);
-    if(path==='/projects') return structuredClone(body);
+    if(path==='/projects') return {...structuredClone(body),revision:'b'.repeat(64)};
     throw Error('Unexpected API request: '+path);
   };
   context.saveDraft = async()=>{
@@ -115,7 +116,10 @@ async function main() {
   h=harness();
   await h.context.actions['flow-import-video']();
   assert.deepEqual(h.calls.map(call=>call.path),['/assets','/projects','/assets']);
+  assert.equal(h.calls.find(call=>call.path==='/projects').body.revision,fixture.revision);
   assert.equal(h.context.draft.video_id,clip.id);
+  assert.equal(h.context.draft.revision,'b'.repeat(64));
+  assert.equal(h.context.projects[0].revision,'b'.repeat(64));
   assert.equal(h.context.draft.root_id,rootId);
   assert.deepEqual(h.context.draft.fields,fixture.fields);
   assert.deepEqual(h.context.draft.product_data,fixture.product_data);
@@ -178,6 +182,22 @@ async function main() {
   assert(!h.notices.some(text=>text.includes('Đã nhập MP4 và gắn')));
 
   h=harness();
+  h.context.draft.fields['Ý tưởng']='Unsaved text must survive a stale-revision conflict';
+  const conflictDraft=structuredClone(h.context.draft),conflictSaved=structuredClone(h.context.projects);
+  const conflictMessage='Dự án đã thay đổi. Tải lại và đối chiếu trước khi lưu.';
+  h.context.api=async(path,method,body)=>{
+    h.calls.push({path,method,body:body instanceof h.context.FormData?body:structuredClone(body)});
+    if(path==='/assets'&&method==='POST')return structuredClone(clip);
+    assert.equal(body.revision,fixture.revision);
+    throw Error(conflictMessage);
+  };
+  await assert.rejects(h.context.actions['flow-import-video'](),error=>error.message.includes(conflictMessage));
+  assert.deepEqual(h.context.draft,conflictDraft,'a rejected attachment must preserve local edits and old revision');
+  assert.deepEqual(h.context.projects,conflictSaved,'a rejected attachment must not replace the saved project cache');
+  assert(h.context.assets.some(asset=>asset.id===clip.id),'the uploaded file must remain available after409');
+  assert.equal(h.input.disabled,false);
+
+  h=harness();
   let finishUpload;
   h.context.api=(path)=>{h.calls.push({path});return new Promise(resolve=>{finishUpload=resolve;});};
   const pending=h.context.actions['flow-import-video']();
@@ -197,7 +217,7 @@ async function main() {
     h.calls.push({path,body:structuredClone(body)});
     if(path==='/assets'&&method==='POST')return structuredClone(clip);
     if(path==='/assets')return structuredClone(h.context.assets);
-    return new Promise(resolve=>{finishSave=()=>resolve(structuredClone(body));});
+    return new Promise(resolve=>{finishSave=()=>resolve({...structuredClone(body),revision:'b'.repeat(64)});});
   };
   const saving=h.context.actions['flow-import-video']();
   await new Promise(resolve=>setImmediate(resolve));
@@ -207,9 +227,106 @@ async function main() {
   await saving;
   assert.equal(h.context.draft.fields['Ý tưởng'],'New edit while saving');
   assert.equal(h.context.draft.video_id,clip.id);
+  assert.equal(h.context.draft.revision,'b'.repeat(64),'the local edits must use the successful attachment revision on next save');
+  assert.equal(h.context.projects[0].revision,'b'.repeat(64));
   assert.equal(h.context.projects[0].fields['Ý tưởng'],fixture.fields['Ý tưởng']);
   assert(h.notices.some(text=>text.includes('chỉnh sửa vừa nhập')));
 
-  process.stdout.write('Flow UI: boundaries, legacy content, no provider calls, MP4 attachment and stale async guards passed.\n');
+  // Audio checks are explicit read-only measurements, scoped to the asset.
+  const signal = {asset_id:clip.id,has_audio:true,status:'signal',mean_dbfs:-22.3,peak_dbfs:-12.5,
+    silence_seconds:0.5,silence_fraction:0.0625,analyzed_seconds:8,source_duration:8,complete:true,
+    threshold_dbfs:-50,checked_at:'2026-12-09T02:00:00+00:00',
+    note:'Có tín hiệu không xác nhận có lời nói, ngôn ngữ hoặc chất lượng nghe.'};
+  function withAudio() {
+    const ctx=harness();
+    ctx.context.assets.push(structuredClone(clip));
+    ctx.context.draft.video_id=clip.id;
+    ctx.context.projects[0].video_id=clip.id;
+    return ctx;
+  }
+  h=withAudio();
+  html=h.context.window.flowPage(studio);
+  assert(html.includes('data-action="flow-check-audio"'));
+  assert.equal(h.calls.length,0,'rendering a page must never automatically analyze the file');
+  const draftBefore=JSON.stringify(h.context.draft);
+  h.context.api=async(path,method)=>{h.calls.push({path,method});return structuredClone(signal);};
+  await h.context.actions['flow-check-audio']();
+  assert.deepEqual(h.calls,[{path:'/assets/flow-clip/audio-check',method:'POST'}]);
+  assert.equal(JSON.stringify(h.context.draft),draftBefore,'checking audio must not save or alter draft/affiliate fields');
+  assert.equal(h.opened.length,0,'checking must not open a rendering or dubbing step');
+  html=h.context.window.flowPage(studio);
+  assert(html.includes('Phát hiện tín hiệu âm thanh')&&html.includes('-22.3 dBFS'));
+  assert(html.includes('không xác nhận có lời nói, ngôn ngữ'));
+  assert(!html.includes('Kết quả chưa bao phủ toàn bộ clip'));
+
+  h=withAudio();
+  h.context.api=async()=>({...signal,analyzed_seconds:60,source_duration:90,complete:false,
+    note:'<img src=x onerror=bad()> Kiểm tra phần clip đã đo.'});
+  await h.context.actions['flow-check-audio']();
+  html=h.context.window.flowPage(studio);
+  assert(html.includes('Kết quả chưa bao phủ toàn bộ clip'));
+  assert(html.includes('&lt;img src=x onerror=bad()&gt;')&&!html.includes('<img src=x onerror=bad()>'));
+
+  for (const status of ['silence','no_audio','unknown']) {
+    h=withAudio();
+    const result={...signal,status};
+    if(status==='silence') Object.assign(result,{peak_dbfs:-91,mean_dbfs:-91,silence_seconds:8,silence_fraction:1});
+    else Object.assign(result,{has_audio:status==='no_audio'?false:null,mean_dbfs:null,peak_dbfs:null,
+      silence_seconds:null,silence_fraction:null,analyzed_seconds:0,complete:status==='no_audio'});
+    h.context.api=async()=>result;
+    await h.context.actions['flow-check-audio']();
+    html=h.context.window.flowPage(studio);
+    assert(!html.includes('Phát hiện tín hiệu âm thanh'));
+    assert(html.includes({silence:'Âm thanh dưới ngưỡng đo',no_audio:'Không có track âm thanh',unknown:'Chưa xác định được âm thanh'}[status]));
+    if(status==='no_audio') assert(h.nodes['flow-audio-status'].innerHTML.includes('Mở Lồng tiếng video'));
+  }
+
+  h=withAudio();
+  let finishAudio;
+  h.context.api=(path,method)=>{h.calls.push({path,method});return new Promise(resolve=>{finishAudio=resolve;});};
+  const checking=h.context.actions['flow-check-audio']();
+  await h.context.actions['flow-check-audio']();
+  assert.equal(h.calls.length,1,'double click must not launch another server process');
+  assert(h.nodes['flow-audio-check'].innerHTML.includes('disabled'));
+  const another={...clip,id:'another-clip',file:'another.mp4',url:'/media/assets/another.mp4'};
+  h.context.assets.push(another);
+  h.context.draft={...structuredClone(fixture),id:'another-project',video_id:another.id};
+  h.form.dataset.project='another-project';
+  h.context.draft.fields['Ý tưởng']='New unsaved edits';
+  finishAudio(structuredClone(signal));
+  await checking;
+  assert.equal(h.context.draft.id,'another-project');
+  assert.equal(h.context.draft.video_id,another.id);
+  assert.equal(h.context.draft.fields['Ý tưởng'],'New unsaved edits');
+  assert(!h.nodes['flow-audio-check'].innerHTML.includes('Phát hiện tín hiệu âm thanh'),'old response must not appear under another clip');
+  assert(!h.nodes['flow-audio-check'].innerHTML.includes('disabled'),'new clip check should be available once previous request ends');
+  h.context.draft={...structuredClone(fixture),video_id:clip.id};
+  h.form.dataset.project=projectId;
+  assert(h.context.window.flowPage(studio).includes('Phát hiện tín hiệu âm thanh'),'returning to the checked asset may reuse its own result');
+  assert.equal(h.calls.length,1,'navigation must not automatically request another check');
+
+  h=withAudio();
+  h.context.api=()=>new Promise(resolve=>{finishAudio=resolve;});
+  const leaving=h.context.actions['flow-check-audio']();
+  h.context.draft={id:'clip-project',studio:'clip',video_id:clip.id};
+  h.form.dataset={studio:'clip',project:'clip-project'};
+  h.nodes['flow-audio-check'].innerHTML='Unrelated page content';
+  finishAudio(structuredClone(signal));
+  await leaving;
+  assert.equal(h.nodes['flow-audio-check'].innerHTML,'Unrelated page content','a late reply must not update a different studio');
+
+  h=withAudio();
+  h.context.api=async(path)=>{h.calls.push({path});throw Error('private server path /storage/private.mp4');};
+  await h.context.actions['flow-check-audio']();
+  html=h.context.window.flowPage(studio);
+  assert(html.includes('Chưa nhận được kết quả kiểm tra âm thanh'));
+  assert(!html.includes('/storage/private.mp4')&&!html.includes('Phát hiện tín hiệu âm thanh'));
+  assert(!h.nodes['flow-audio-check'].innerHTML.includes('disabled'));
+  h.context.api=async(path)=>{h.calls.push({path});return {...signal,asset_id:'wrong-asset'};};
+  await h.context.actions['flow-check-audio']();
+  assert.equal(h.calls.length,2,'retry happens only after another explicit click');
+  assert(!h.context.window.flowPage(studio).includes('Phát hiện tín hiệu âm thanh'),'a mismatched asset response must be rejected');
+
+  process.stdout.write('Flow UI: boundaries, legacy content, MP4 attachment, local audio checks and stale async guards passed.\n');
 }
 main().catch(error=>{process.stderr.write(String(error.stack||error)+'\n');process.exitCode=1;});

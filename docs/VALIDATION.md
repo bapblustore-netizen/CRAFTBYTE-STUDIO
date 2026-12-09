@@ -1,5 +1,15 @@
 # Kiểm thử và trạng thái xác minh
 
+## Muse web, caption, audio và cầu nối MCP — 09/12/2026
+
+**167 kiểm thử Python / 19 module và 9 bộ JavaScript đạt**, chạy Python từng module trong tiến trình riêng. Một fixture Muse được bổ sung `image_id` mặc định để so sánh đúng schema đã chuẩn hóa, rồi chạy lại đủ 5 kiểm thử của module đó và đạt. Cú pháp JS/Python, `git diff --check`, build và hai điểm patch Host/Origin của trình triển khai VPS đạt. Gói nguồn có 107 tệp, gồm module Muse, phép đo âm thanh, ZIP caption và tài liệu cầu nối; không có `.env` hoặc runtime storage.
+
+Thay đổi đã kiểm chứng bằng fixture: Muse web không tự gọi provider; prompt/lời thoại đồng bộ; chuyển sản phẩm sang Muse giữ root/link/ảnh và không nhận nhầm MP4 Flow; import giữ revision và bản nháp mới; audio thật/no-track/im lặng/tone/stereo/partial/timeout; caption theo snapshot không lấy cảnh nội bộ; gói tải cũ được chiếu caption an toàn mà giữ video/archive gốc; MCP owner/URL/secret/fallback/idempotency/CAS. Tab cũ không thể ghi đè cảnh đã được MCP lưu. Các test provider không dùng khóa thật, không tiêu credit và không đăng bài.
+
+Quan sát thật đã có: Flow trả clip 7,93 giây; MP4 đầu được người dùng nhập vào VPS và FFmpeg cắt thành công. Bản đầu nhân đôi thành bốn hộp, bản Flow sửa có hai hộp ở khung đầu/cuối và đã tải xuống; chưa thay vào dự án. Theo yêu cầu mới, đã thử Muse web bằng ảnh gốc và nhận clip thật 10 giây, 720×1280; UI Save báo đã lưu media. Chưa xác nhận lời thoại bằng nghe/ASR. Xem [MUSE_AUDIT](MUSE_AUDIT.md) để phân biệt tệp đã quan sát và báo cáo do Muse trả lời.
+
+Cầu nối MCP mới có mã và tests, **chưa bật live** khi chưa có Site-scoped owner ID và credential Basic của VPS. Site Creator trước phát hành đang ở version 8, environment chưa có biến `STUDIO_*`. Không đổi Nginx, audience, credential hoặc quyền kênh trong các test. Xác minh triển khai/UI sau phát hành được báo riêng; pass fixture không thay cho kiểm chứng tài khoản thật.
+
 ## Rà soát 22 module — 08/12/2026
 
 Đối chiếu mã VPS tại `ac7c12e` và các bản sửa chuẩn bị phát hành: 22 module, thư viện/cài đặt, nhập Shopee, chiến dịch, handoff và xuất bản. Khả năng từng module được ghi trong [FEATURE_MATRIX](FEATURE_MATRIX.md); có màn hình không đồng nghĩa có engine hoặc kết nối live.

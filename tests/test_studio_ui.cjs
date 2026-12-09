@@ -38,10 +38,11 @@ context.messages=[];
 
 (async()=>{
  // New must never reuse a saved product's UUID, including from the library.
- run("draft={...makeDraft('product'),id:'original',title:'Sản phẩm gốc',fields:{'Tên sản phẩm':'Sản phẩm gốc'}};projects=[structuredClone(draft)];");
+ run("draft={...makeDraft('product'),id:'original',title:'Sản phẩm gốc',revision:'a'.repeat(64),fields:{'Tên sản phẩm':'Sản phẩm gốc'}};projects=[structuredClone(draft)];");
  await run('actions.new()');
  assert.notEqual(run('draft.id'),'original');
  assert.equal(run('draft.title'),'');
+ assert.equal(run("'revision' in draft"),false,'new IDs must not inherit an old revision');
  assert.equal(run('projects[0].title'),'Sản phẩm gốc');
  // Starting a new project from an editor keeps the work already typed.
  nodes['#studio-form']=node({dataset:{studio:'product',project:'original'},values:{f0:'Nội dung vừa sửa',f1:'https://shopee.vn/product/1/2',f2:'https://s.shopee.vn/example'}});
@@ -55,8 +56,10 @@ context.messages=[];
  // media references that still resolve to the right kind in this library.
  context.exported={format:'craftbyte-project-v1',project:{id:'old-id',root_id:'root',studio:'product',title:'Bản xuất',fields:{'Tên sản phẩm':'Sản phẩm','URL nguồn':'https://shopee.vn/product/1/2','Link sản phẩm':'https://shopee.vn/product/1/2','Link affiliate':'https://s.shopee.vn/exact?sub_id=x','Ghi chú ngoài catalog':'Giữ nguyên'},brand:'bapblustore',accent:'#f4c85f',ratio:'16:9',style:'Đã chọn',voice:'elevenlabs:voice-1',image_id:'image',audio_id:'audio',video_id:'absent',scenes:[{title:'Cảnh 1',text:'Lời đã duyệt',duration:7.5,image_id:'image'},{title:'Cảnh 2',text:'Giữ lời',duration:8,image_id:'video'}],product_data:{price:null,source_url:'https://shopee.vn/product/1/2',variants:[{name:'Màu xanh',price:120000}]}}};
  run("assets=[{id:'image',kind:'image'},{id:'audio',kind:'audio'},{id:'video',kind:'video'}];projects.push({id:'root'});");
+ context.exported.project.revision='a'.repeat(64);
  const imported=plain(run('importedProject(exported)'));
  assert.notEqual(imported.project.id,'old-id');
+ assert.equal('revision' in imported.project,false,'an imported copy must not carry the original revision');
  assert.deepEqual(imported.project.fields,context.exported.project.fields);
  assert.deepEqual(imported.project.product_data,context.exported.project.product_data);
  for(const field of ['brand','accent','ratio','style','voice','root_id','image_id','audio_id'])assert.equal(imported.project[field],context.exported.project[field]);
@@ -100,18 +103,39 @@ context.messages=[];
  // A save finishing after navigation updates the saved record, not the new draft.
  let finishSave,sentProject;
  context.api=(path,method,payload)=>{assert.equal(path,'/projects');sentProject=structuredClone(payload);return new Promise(resolve=>{finishSave=resolve;});};
- run("local=true;draft={...makeDraft('product'),id:'save-source',title:'Dự án A',fields:{'Tên sản phẩm':'Dự án A'}};projects=[];");
+ run("local=true;draft={...makeDraft('product'),id:'save-source',title:'Dự án A',revision:'a'.repeat(64),fields:{'Tên sản phẩm':'Dự án A'}};projects=[];");
+ assert.equal(run("draftSignature(draft)"),run("draftSignature({...draft,updated:'later',revision:'b'.repeat(64)})"),'server metadata must not count as content edits');
  const saving=run('saveDraft(true)');
- run("draft={...makeDraft('product'),id:'other-draft',title:'Dự án B',fields:{'Tên sản phẩm':'Dự án B'}};");
- finishSave(sentProject);await saving;
+ assert.equal(sentProject.revision,'a'.repeat(64),'save must send the revision the draft was based on');
+ run("draft={...makeDraft('product'),id:'other-draft',title:'Dự án B',revision:'c'.repeat(64),fields:{'Tên sản phẩm':'Dự án B'}};");
+ finishSave({...sentProject,revision:'b'.repeat(64)});await saving;
  assert.equal(run('draft.id'),'other-draft');assert.equal(run('projects[0].id'),'save-source');
+ assert.equal(run('draft.revision'),'c'.repeat(64));assert.equal(run('projects[0].revision'),'b'.repeat(64));
  // Later edits in the same draft also survive the save response.
- run("draft={...makeDraft('product'),id:'save-source',title:'Dự án A',fields:{'Tên sản phẩm':'Dự án A'}};");
+ run("draft={...makeDraft('product'),id:'save-source',title:'Dự án A',revision:'b'.repeat(64),fields:{'Tên sản phẩm':'Dự án A'}};");
  const savingEdited=run('saveDraft(true)');
  run("draft.fields['Ghi chú']='Sửa sau khi bấm lưu';");
- finishSave(sentProject);await savingEdited;
+ finishSave({...sentProject,revision:'c'.repeat(64)});await savingEdited;
  assert.equal(run("draft.fields['Ghi chú']"),'Sửa sau khi bấm lưu');
+ assert.equal(run('draft.revision'),'c'.repeat(64),'new local edits must inherit the successful save revision');
  assert.equal(run("projects.find(p=>p.id==='save-source').fields['Ghi chú']"),undefined);
+ const saveNewEdits=run('saveDraft(true)');
+ assert.equal(sentProject.revision,'c'.repeat(64),'the next save must use the refreshed revision');
+ finishSave({...sentProject,revision:'d'.repeat(64)});await saveNewEdits;
+
+ // A real API 409 keeps the unsaved draft/cache and displays the backend guidance.
+ context.originalTestApi=originalApi;
+ const conflictMessage='Dự án đã thay đổi. Tải lại và đối chiếu trước khi lưu.';
+ let conflictPayload;
+ context.fetch=async(_url,options)=>{conflictPayload=JSON.parse(options.body);return {ok:false,status:409,json:async()=>({detail:conflictMessage})};};
+ run("api=originalTestApi;actions.save=()=>saveDraft();draft.fields['Ghi chú']='Bản sửa cần giữ khi có xung đột';");
+ const conflictSignature=run('draftSignature(draft)'),beforeConflictCache=plain(run('projects'));
+ await Promise.all(listeners.click.map(handler=>handler(event)));
+ assert.equal(conflictPayload.revision,'d'.repeat(64));
+ assert.equal(run('draftSignature(draft)'),conflictSignature);
+ assert.equal(run('draft.revision'),'d'.repeat(64));
+ assert.deepEqual(plain(run('projects')),beforeConflictCache);
+ assert.equal(context.messages.at(-1),conflictMessage);
 
  // AI responses stay with the request's project. Navigating during the initial
  // save must not cause the following /script request to use the new draft ID.
@@ -123,9 +147,10 @@ context.messages=[];
  run("health={openai_text:true,gemini_text:true};current='product';draft={...makeDraft('product'),id:'ai-source',title:'Kịch bản A',fields:{'Tên sản phẩm':'A'},scenes:[{title:'Cũ',text:'Nội dung gốc',duration:5}]};pendingScriptResults.clear();");
  const aiAfterSave=run('actions["ai-script"]()');
  run("navigationRevision++;draft={...makeDraft('product'),id:'ai-other',title:'Kịch bản B',fields:{'Tên sản phẩm':'B'},scenes:[{title:'B',text:'Đang sửa B',duration:5}]};");
- finishSave(sentProject);
+ finishSave({...sentProject,revision:'e'.repeat(64)});
  for(let i=0;i<8&&!finishScript;i++)await Promise.resolve();
  assert.equal(scriptRequest.project_id,'ai-source');
+ assert.equal(scriptRequest.expected_revision,'e'.repeat(64),'AI generation must bind to the saved project revision');
  const generated=[{title:'AI',text:'Kịch bản trả về',duration:8}];
  finishScript({scenes:generated});await aiAfterSave;
  assert.equal(run('draft.id'),'ai-other');assert.equal(run('draft.scenes[0].text'),'Đang sửa B');
