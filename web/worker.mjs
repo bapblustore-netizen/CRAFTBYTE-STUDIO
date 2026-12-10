@@ -46,6 +46,75 @@ const spec=(name,description,properties={},required=[])=>({name,description,inpu
 const TOOLS=[spec('list_products','Liệt kê sản phẩm Shopee trong Studio của người đang đăng nhập.',{cursor:{type:'string'}}),
   spec('get_product','Đọc thông tin sản phẩm và kịch bản đã lưu.',{id:{type:'string'}},['id']),
   spec('save_video_script','Lưu hoặc thay thế kịch bản tiếng Việt cho sản phẩm. Dùng mỗi dòng cho một cảnh.',{id:{type:'string'},script:{type:'string',maxLength:4000}},['id','script'])];
+
+async function musicRequest(path,method,body,key){
+  const r=await fetch('https://queue.fal.run/fal-ai/ace-step'+path,{
+    method,headers:{'Authorization':'Key '+key,...(body?{'Content-Type':'application/json'}:{})},
+    ...(body?{body:JSON.stringify(body)}:{})
+  });
+  let data={};try{data=await r.json();}catch{}
+  if(!r.ok)throw new InputError('Nhà cung cấp Music AI trả mã '+r.status+'. Kiểm tra API key, hạn mức và trạng thái dịch vụ.',502);
+  return data;
+}
+function musicJobKey(root,id){check(UUID.test(id),'Mã tác vụ âm nhạc không hợp lệ.');return root+'music/job/'+id;}
+async function saveMusicJob(bucket,root,job){await bucket.put(musicJobKey(root,job.id),JSON.stringify(job),{httpMetadata:{contentType:'application/json'},customMetadata:{title:job.title,status:job.status}});return job;}
+async function createMusicJob(req,env,root){
+  check(typeof env.FAL_KEY==='string'&&env.FAL_KEY.trim(),'Music AI Cloud chưa được cấu hình. Quản trị viên cần thêm secret FAL_KEY vào môi trường triển khai.',503);
+  const b=await readJson(req,32000);
+  const title=str(b.title,100),lyrics=str(b.lyrics,12000),tags=str(b.tags,500);
+  const language=['vi','zh','ko','en'].includes(b.language)?b.language:'vi';
+  const duration=Number(b.duration||60);
+  const instrumental=b.instrumental===true;
+  check(title,'Nhập tên bài hát.');
+  check(tags,'Nhập mô tả phong cách âm nhạc.');
+  check(instrumental||lyrics.trim().length>=10,'Nhập lyrics hoặc chọn nhạc không lời.');
+  check(Number.isFinite(duration)&&duration>=30&&duration<=180,'Thời lượng phải từ 30 đến 180 giây.');
+  const languageTag={vi:'Vietnamese vocals',zh:'Mandarin Chinese vocals',ko:'Korean vocals',en:'English vocals'}[language];
+  const input={tags:[tags,languageTag,instrumental?'instrumental':''].filter(Boolean).join(', '),lyrics:instrumental?'[inst]':lyrics,duration,audio_format:'mp3'};
+  const submitted=await musicRequest('', 'POST',input,env.FAL_KEY.trim());
+  const requestId=submitted.request_id||submitted.requestId;
+  check(typeof requestId==='string'&&requestId.length>=8&&requestId.length<=128,'Music AI không trả mã tác vụ hợp lệ.',502);
+  const job={id:crypto.randomUUID(),title,lyrics:instrumental?'':lyrics,tags,language,duration,instrumental,provider:'fal-ai/ace-step',provider_request_id:requestId,status:'queued',created_at:new Date().toISOString(),audio_key:null,error:null};
+  await saveMusicJob(env.BUCKET,root,job);
+  return {id:job.id,title:job.title,status:job.status,provider:job.provider,created_at:job.created_at};
+}
+async function refreshMusicJob(bucket,env,root,id){
+  const jobObject=await bucket.get(musicJobKey(root,id));check(jobObject,'Không tìm thấy tác vụ âm nhạc.',404);
+  const job=await jobObject.json();
+  if(job.status==='succeeded'||job.status==='failed')return job;
+  check(typeof env.FAL_KEY==='string'&&env.FAL_KEY.trim(),'Music AI Cloud chưa được cấu hình.',503);
+  const requestId=encodeURIComponent(job.provider_request_id);
+  const state=await musicRequest('/requests/'+requestId+'/status','GET',null,env.FAL_KEY.trim());
+  job.provider_status=state.status||'UNKNOWN';
+  if(state.status==='COMPLETED'){
+    const result=await musicRequest('/requests/'+requestId,'GET',null,env.FAL_KEY.trim());
+    const audioUrl=result.audio?.url||result.data?.audio?.url;
+    check(typeof audioUrl==='string','Kết quả Music AI không có file audio.',502);
+    let parsed;try{parsed=new URL(audioUrl);}catch{throw new InputError('Địa chỉ audio từ nhà cung cấp không hợp lệ.',502);}
+    check(parsed.protocol==='https:'&&(parsed.hostname==='storage.googleapis.com'||parsed.hostname==='fal.media'||parsed.hostname.endsWith('.fal.media')),'Nhà cung cấp trả về máy chủ lưu trữ audio không được hỗ trợ.',502);
+    const audioResponse=await fetch(parsed.toString());
+    check(audioResponse.ok,'Không tải được file audio từ nhà cung cấp.',502);
+    const contentType=audioResponse.headers.get('content-type')||'audio/mpeg';
+    check(contentType.startsWith('audio/'),'Kết quả không phải file audio.',502);
+    const bytes=new Uint8Array(await audioResponse.arrayBuffer());
+    check(bytes.length>0&&bytes.length<=60*1048576,'File audio rỗng hoặc vượt giới hạn 60 MB.',413);
+    const key=root+'music/audio/'+job.id;
+    await bucket.put(key,bytes,{httpMetadata:{contentType,cacheControl:'private, no-store'}});
+    job.audio_key=key;job.audio_content_type=contentType;job.status='succeeded';job.completed_at=new Date().toISOString();
+    job.seed=result.seed??null;
+  }else if(state.status==='FAILED'){
+    job.status='failed';job.error='Nhà cung cấp không tạo được audio. Hãy kiểm tra lyrics và thử lại.';
+  }else if(state.status==='IN_PROGRESS')job.status='running';
+  else job.status='queued';
+  await saveMusicJob(bucket,root,job);
+  return job;
+}
+async function listMusicJobs(bucket,root){
+  const page=await bucket.list({prefix:root+'music/job/',limit:30});
+  const jobs=await Promise.all(page.objects.map(async o=>{const x=await bucket.get(o.key);return x?await x.json():null;}));
+  return jobs.filter(Boolean).sort((a,b)=>b.created_at.localeCompare(a.created_at)).map(j=>({id:j.id,title:j.title,status:j.status,language:j.language,duration:j.duration,created_at:j.created_at,audio_ready:!!j.audio_key,error:j.error}));
+}
+
 async function mcp(req,bucket,root){
   const msg=await readJson(req);const id=msg.id??null;const reply=result=>response({jsonrpc:'2.0',id,result});
   if(msg.method==='server/discover')return reply({supportedVersions:['2026-07-28'],capabilities:{tools:{}}});
@@ -82,6 +151,18 @@ export async function handle(req,env,assets){
         check(req.headers.get('X-Studio-User')===user,'Tài khoản đã thay đổi. Mở lại Studio.',409);
       }
       if(p==='/web-api/me'&&req.method==='GET')return response({id:user,email:req.headers.get('oai-authenticated-user-email')||''});
+      if(p==='/web-api/music/jobs'&&req.method==='POST')return response(await createMusicJob(req,env,root),202);
+      if(p==='/web-api/music/jobs'&&req.method==='GET')return response(await listMusicJobs(bucket,root));
+      if(p.startsWith('/web-api/music/jobs/')&&req.method==='GET'){
+        const id=p.split('/').pop();return response(await refreshMusicJob(bucket,env,root,id));
+      }
+      if(p.startsWith('/web-api/music/audio/')&&req.method==='GET'){
+        const id=p.split('/').pop(),jobObject=await bucket.get(musicJobKey(root,id));
+        check(jobObject,'Không tìm thấy bài nhạc.',404);const job=await jobObject.json();
+        check(job.status==='succeeded'&&job.audio_key,'Audio chưa sẵn sàng.',409);
+        const audio=await bucket.get(job.audio_key);check(audio,'Không tìm thấy file audio.',404);
+        return new Response(audio.body,{headers:{'Content-Type':audio.httpMetadata?.contentType||'audio/mpeg','Content-Disposition':'inline; filename="nhac-ai-'+id+'.mp3"','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+      }
       if(p==='/web-api/images'&&req.method==='POST'){
         const bytes=await bounded(req,10*1048576),type=imgType(bytes);
         const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -105,7 +186,7 @@ export async function handle(req,env,assets){
       if(p==='/web-api/script'&&req.method==='POST'){const b=await readJson(req);return response(await saveScript(bucket,root,b.id,b.script));}
       return response({error:'Không tìm thấy thao tác.'},404);
     }
-    const file=assets[p==='/'?'/index.html':p==='/web'?'/web.html':p];if(!file)return new Response('Not found',{status:404});
+    const file=assets[p==='/'?'/index.html':p==='/web'?'/web.html':p==='/music'?'/music.html':p];if(!file)return new Response('Not found',{status:404});
     const bytes=Uint8Array.from(atob(file[1]),c=>c.charCodeAt(0));
     let body=bytes;
     if(p==='/'||p==='/index.html'){
