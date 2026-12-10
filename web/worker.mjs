@@ -71,10 +71,13 @@ async function createMusicJob(req,env,root){
   check(Number.isFinite(duration)&&duration>=30&&duration<=180,'Thời lượng phải từ 30 đến 180 giây.');
   const languageTag={vi:'Vietnamese vocals',zh:'Mandarin Chinese vocals',ko:'Korean vocals',en:'English vocals'}[language];
   const input={tags:[tags,languageTag,instrumental?'instrumental':''].filter(Boolean).join(', '),lyrics:instrumental?'[inst]':lyrics,duration,audio_format:'mp3'};
-  const submitted=await musicRequest('', 'POST',input,env.FAL_KEY.trim());
+  const submitted=await musicRequest('', 'POST',{input},env.FAL_KEY.trim());
   const requestId=submitted.request_id||submitted.requestId;
+  const statusUrl=submitted.status_url||('https://queue.fal.run/fal-ai/ace-step/requests/'+encodeURIComponent(requestId)+'/status');
+  const responseUrl=submitted.response_url||('https://queue.fal.run/fal-ai/ace-step/requests/'+encodeURIComponent(requestId));
+  for(const target of [statusUrl,responseUrl]){const u=new URL(target);check(u.protocol==='https:'&&u.hostname==='queue.fal.run','Music provider trả endpoint queue không hợp lệ.',502);}
   check(typeof requestId==='string'&&requestId.length>=8&&requestId.length<=128,'Music AI không trả mã tác vụ hợp lệ.',502);
-  const job={id:crypto.randomUUID(),title,lyrics:instrumental?'':lyrics,tags,language,duration,instrumental,provider:'fal-ai/ace-step',provider_request_id:requestId,status:'queued',created_at:new Date().toISOString(),audio_key:null,error:null};
+  const job={id:crypto.randomUUID(),title,lyrics:instrumental?'':lyrics,tags,language,duration,instrumental,provider:'fal-ai/ace-step',provider_request_id:requestId,provider_status_url:statusUrl,provider_response_url:responseUrl,status:'queued',created_at:new Date().toISOString(),audio_key:null,error:null};
   await saveMusicJob(env.BUCKET,root,job);
   return {id:job.id,title:job.title,status:job.status,provider:job.provider,created_at:job.created_at};
 }
@@ -83,11 +86,14 @@ async function refreshMusicJob(bucket,env,root,id){
   const job=await jobObject.json();
   if(job.status==='succeeded'||job.status==='failed')return job;
   check(typeof env.FAL_KEY==='string'&&env.FAL_KEY.trim(),'Music AI Cloud chưa được cấu hình.',503);
-  const requestId=encodeURIComponent(job.provider_request_id);
-  const state=await musicRequest('/requests/'+requestId+'/status','GET',null,env.FAL_KEY.trim());
+  const statusUrl=new URL(job.provider_status_url);check(statusUrl.protocol==='https:'&&statusUrl.hostname==='queue.fal.run','Queue status URL không hợp lệ.',502);
+  const statusResponse=await fetch(statusUrl.toString(),{headers:{'Authorization':'Key '+env.FAL_KEY.trim()}});
+  const state=await statusResponse.json();check(statusResponse.ok,'Không đọc được trạng thái tác vụ Music AI.',502);
   job.provider_status=state.status||'UNKNOWN';
-  if(state.status==='COMPLETED'){
-    const result=await musicRequest('/requests/'+requestId,'GET',null,env.FAL_KEY.trim());
+  if(state.status==='COMPLETED'&&state.error){job.status='failed';job.error='Nhà cung cấp không tạo được audio. Hãy kiểm tra nội dung và thử lại.';}
+  else if(state.status==='COMPLETED'){
+    const responseUrl=new URL(job.provider_response_url);check(responseUrl.protocol==='https:'&&responseUrl.hostname==='queue.fal.run','Queue result URL không hợp lệ.',502);
+    const resultResponse=await fetch(responseUrl.toString(),{headers:{'Authorization':'Key '+env.FAL_KEY.trim()}});const result=await resultResponse.json();check(resultResponse.ok,'Không tải được kết quả Music AI.',502);
     const audioUrl=result.audio?.url||result.data?.audio?.url;
     check(typeof audioUrl==='string','Kết quả Music AI không có file audio.',502);
     let parsed;try{parsed=new URL(audioUrl);}catch{throw new InputError('Địa chỉ audio từ nhà cung cấp không hợp lệ.',502);}
@@ -102,8 +108,6 @@ async function refreshMusicJob(bucket,env,root,id){
     await bucket.put(key,bytes,{httpMetadata:{contentType,cacheControl:'private, no-store'}});
     job.audio_key=key;job.audio_content_type=contentType;job.status='succeeded';job.completed_at=new Date().toISOString();
     job.seed=result.seed??null;
-  }else if(state.status==='FAILED'){
-    job.status='failed';job.error='Nhà cung cấp không tạo được audio. Hãy kiểm tra lyrics và thử lại.';
   }else if(state.status==='IN_PROGRESS')job.status='running';
   else job.status='queued';
   await saveMusicJob(bucket,root,job);
