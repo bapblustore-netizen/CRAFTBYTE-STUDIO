@@ -14,7 +14,7 @@ assert.equal(invalid.status,400);
 const original=globalThis.fetch;let calls=0;
 globalThis.fetch=async(url,opts={})=>{
  calls++;
- if(String(url)==='https://queue.fal.run/fal-ai/ace-step')return Response.json({request_id:'request-12345678'});
+ if(String(url)==='https://queue.fal.run/fal-ai/ace-step')return Response.json({request_id:'request-12345678',status_url:'https://queue.fal.run/fal-ai/ace-step/requests/request-12345678/status',response_url:'https://queue.fal.run/fal-ai/ace-step/requests/request-12345678'});
  if(String(url).endsWith('/requests/request-12345678/status'))return Response.json({status:'COMPLETED'});
  if(String(url).endsWith('/requests/request-12345678'))return Response.json({audio:{url:'https://storage.googleapis.com/audio.example/song.mp3'},seed:42});
  if(String(url)==='https://storage.googleapis.com/audio.example/song.mp3')return new Response(new Uint8Array([1,2,3]),{headers:{'content-type':'audio/mpeg'}});
