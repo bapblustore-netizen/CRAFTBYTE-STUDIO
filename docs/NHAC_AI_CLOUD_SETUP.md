@@ -11,13 +11,15 @@ This guide configures the first hosted music-generation provider for Craftbyte S
 
 ## 2. Add the secret
 
-In the Cloudflare dashboard:
+In the hosting platform's Worker deployment settings for `studio.craftbyte.asia`:
 
-1. Open the Worker used by `studio.craftbyte.asia`.
-2. Open **Settings → Variables and Secrets**.
+1. Open the deployed Worker/service configuration.
+2. Open its environment variables and secrets settings.
 3. Add a secret named `FAL_KEY`.
 4. Paste the fal.ai API key as the secret value.
 5. Save and redeploy the Worker.
+
+The repository identifies an R2 binding named `BUCKET`; use the same existing binding. The exact hosting console may differ from Cloudflare's dashboard.
 
 Do not put this key in `.env.example`, frontend JavaScript, localStorage, GitHub, or a browser request.
 
