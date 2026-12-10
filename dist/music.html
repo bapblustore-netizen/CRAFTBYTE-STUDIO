@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="vi" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0d0c08"><title>NHAC AI · Music Studio</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/music.css"><script defer src="/music.js"></script></head>
+<body><header class="music-head"><a class="brand" href="/"><b class="brand-symbol">c.</b> craftbyte Studio</a><div><span id="who"></span> <a href="/signout-with-chatgpt?return_to=%2Fmusic" target="_top">Đăng xuất</a></div></header>
+<main class="music-main"><header class="music-hero"><div><p class="eyebrow">CRAFTBYTE · NHAC AI</p><h1>Music <span>Studio.</span></h1><p>Tạo bài hát từ lyrics, thử nghiệm phong cách và lưu bản audio vào thư viện riêng của bạn.</p></div><a class="btn" href="/">Về Dashboard</a></header>
+<div class="music-grid"><section class="panel"><h2>01 / Tạo bài hát</h2><form id="music-form">
+<label class="field"><span>Tên bài hát</span><input name="title" maxlength="100" required placeholder="Ví dụ: Ngày Không Còn Nhau"></label>
+<div class="music-two"><label class="field"><span>Thị trường / ngôn ngữ hát</span><select name="language"><option value="vi">Việt Nam · Tiếng Việt</option><option value="zh">Trung Quốc · Mandarin</option><option value="ko">Hàn Quốc · Korean</option><option value="en">Global · English</option></select></label>
+<label class="field"><span>Thời lượng (giây)</span><select name="duration"><option value="60">60 giây · Bản thử</option><option value="90">90 giây</option><option value="120">120 giây</option><option value="180">180 giây</option></select></label></div>
+<label class="field"><span>Phong cách âm nhạc / tags</span><input name="tags" maxlength="500" required value="Vietnamese pop ballad, emotional, cinematic, memorable chorus" placeholder="pop, ballad, r&b, upbeat..."></label>
+<label class="field"><span>Lyrics</span><textarea name="lyrics" rows="9" maxlength="12000" placeholder="[Verse 1]&#10;...&#10;&#10;[Chorus]&#10;..."></textarea></label>
+<label class="music-check"><input type="checkbox" name="instrumental"> Tạo nhạc không lời</label>
+<p class="help-note">MVP Cloud tạo một bản audio cho mỗi lần gửi. Chỉ gửi lyrics do bạn sáng tác hoặc có quyền sử dụng. Tác vụ sử dụng credits của fal.ai.</p>
+<button class="btn primary" id="generate" type="submit">Tạo nhạc bằng ACE-Step <span aria-hidden="true">→</span></button>
+</form><p id="music-status" role="status"></p></section>
+<section class="panel"><div class="music-row"><h2>02 / Bản nhạc của tôi</h2><button class="btn small" id="refresh">Cập nhật</button></div><div id="music-jobs" class="music-jobs"><p class="muted">Đang tải thư viện...</p></div></section></div>
+<p class="music-foot">Cloud-first · User-scoped R2 storage · Provider keys remain server-side</p></main></body></html>
