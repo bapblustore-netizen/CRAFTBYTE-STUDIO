@@ -163,3 +163,15 @@ Mở https://bapblu-creator-studio.workspace-914891.chatgpt.site/web và đăng 
 Trong ChatGPT, mở ứng dụng craftbyte Studio và yêu cầu “Liệt kê sản phẩm của tôi, viết kịch bản ba cảnh cho sản phẩm X rồi lưu vào Studio”. Công cụ MCP đọc và lưu theo danh tính của người gọi. Không cần nhập API key hoặc cấu hình OAuth riêng cho MCP của Site. Hạn mức ChatGPT khi tương tác trong chat tuân theo gói; phiên đăng nhập web không tự cấp quyền sử dụng gói để thực hiện yêu cầu AI nền.
 
 Bấm **Cập nhật** trên web để nhận kịch bản. **Dựng video** tạo slideshow dọc 720×1280 theo từng ảnh và dòng chữ, không thu âm. Giữ tab ở tiền cảnh. Chọn **Lưu video xuống máy** để chọn hoặc tạo thư mục trong hộp thoại của trình duyệt. Nếu trình duyệt không hỗ trợ hộp thoại này, dùng tùy chọn hỏi vị trí lưu trong cài đặt tải xuống. MP4 hoặc WebM phụ thuộc codec trình duyệt. Các chức năng dựng bằng FFmpeg, dịch Whisper, Muse và đăng đa kênh hiện có trong bản Windows.
+
+
+## NHAC AI Music Studio — Cloud MVP
+
+The authenticated browser studio includes a cloud music-generation workflow powered by fal.ai's ACE-Step endpoint. Add the `FAL_KEY` secret to the deployed Worker environment (never to browser storage or Git). The worker submits asynchronous jobs, checks provider status, downloads the completed audio into the authenticated user's R2 namespace, and serves it only through that user's authenticated session.
+
+- Open `/music` after signing in.
+- Submit original lyrics or select instrumental, choose Vietnamese, Mandarin Chinese, Korean, or English, add genre/style tags, and choose 30–180 seconds.
+- The initial provider is `fal-ai/ace-step`; the adapter is isolated so a later Local ACE-Step worker can replace it.
+- The Cloudflare Worker needs the existing `BUCKET` R2 binding and a secret named `FAL_KEY`.
+- Generation is metered by fal.ai. The UI does not promise viral performance or guaranteed commercial rights; verify the provider/model terms and rights for all inputs before publication.
+- The Cloudflare Worker change must be deployed after the secret is configured. A GitHub merge alone does not deploy the production site.
