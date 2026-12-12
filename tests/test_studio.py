@@ -35,6 +35,32 @@ class IntegrationTests(unittest.TestCase):
    if job['status'] not in ['queued','running']:break
    time.sleep(.1)
   self.assertEqual(job['status'],'done',job.get('message'));path=server.DATA/'outputs'/id/Path(job['output']).name;self.assertTrue(path.is_file());return job,path
+ def test_music_job_reuses_generated_audio(self):
+  import httpx
+  from music_cloud import music_input
+  fields={'Phong cách':'pop','Ngôn ngữ':'Tiếng Việt','Lời bài hát':'Mưa qua phố','Thời lượng (giây)':'30'}
+  project=self.p('music', fields=fields)
+  self.assertEqual(music_input({**fields,'Ngôn ngữ':'Không lời'})['lyrics'],'[inst]')
+  with self.assertRaises(ValueError):
+   music_input({**fields,'Thời lượng (giây)':'181'})
+  with patch.dict(os.environ,{'FAL_KEY':''}):
+   with self.assertRaisesRegex(ValueError,'fal.ai'):
+    server.validate_job(project)
+  def provider(request):
+   if request.method=='POST':
+    self.assertEqual(request.url.host,'fal.run')
+    self.assertEqual(request.headers['Authorization'],'Key fixture')
+    self.assertEqual(json.loads(request.content)['lyrics'],fields['Lời bài hát'])
+    return httpx.Response(200,json={'audio':{'url':'https://fal.media/test.wav'}})
+   self.assertNotIn('Authorization',request.headers)
+   return httpx.Response(200,content=(self.tmp/'audio.wav').read_bytes())
+  client=httpx.Client(transport=httpx.MockTransport(provider))
+  with patch.dict(os.environ,{'FAL_KEY':'fixture'}), patch('music_cloud.httpx.Client',return_value=client):
+   job,path=self.run_job(project)
+  self.assertEqual(job['kind'],'audio')
+  asset=self.client.post('/api/linked-assets/jobs/'+job['id']).json()
+  self.assertTrue(asset['ai_generated'])
+  self.assertEqual(server.asset_path(asset['id'],'audio'),path)
  def test_linked_video_used_as_next_input(self):
   original=self.p()
   job,output=self.run_job(original)

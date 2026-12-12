@@ -116,6 +116,22 @@
     "engine": "slideshow"
   },
   {
+    "id": "music",
+    "title": "NHẠC AI",
+    "headline": "Tạo bài hát",
+    "group": "audio",
+    "icon": "music",
+    "description": "Tạo bài hát có giọng hát hoặc nhạc không lời trên cloud.",
+    "fields": [
+      "Tên bài hát",
+      "Phong cách",
+      "Lời bài hát",
+      "Ngôn ngữ",
+      "Thời lượng (giây)"
+    ],
+    "engine": "music"
+  },
+  {
     "id": "podcast",
     "title": "Podcast",
     "headline": "Câu chuyện bắt đầu từ giọng nói.",

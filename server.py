@@ -568,6 +568,11 @@ def validate_job(p):
     engine = CATALOG[p['studio']]['engine']
     if engine in ['profile','external','style','channel','batch','planning']:
         raise ValueError('Studio này chỉ lưu hồ sơ/dự án; chưa có engine sinh media.')
+    if engine == 'music':
+        from music_cloud import music_input
+        music_input(p['fields'])
+        if not os.getenv('FAL_KEY', '').strip():
+            raise ValueError('Thêm khóa fal.ai trong Cài đặt của Studio.')
     if engine == 'slideshow':
         if not p['scenes']:
             raise ValueError('Thêm ít nhất một cảnh trước khi dựng.')
@@ -597,7 +602,7 @@ def validate_job(p):
         raise ValueError('Cần cấu hình GEMINI_API_KEY và GEMINI_IMAGE_MODEL trong .env.')
     if engine == 'tts' or (engine in {'slideshow','translate'} and p['voice']!='none'):
         check_voice(p['voice'])
-    if engine not in ['image','tts'] and not health()['ffmpeg']:
+    if engine not in ['image','tts','music'] and not health()['ffmpeg']:
         raise ValueError('Không tìm thấy FFmpeg. Cài FFmpeg hoặc đặt FFMPEG_PATH.')
     return engine
 
@@ -862,6 +867,10 @@ def process_job(id):
             with Image.open(io.BytesIO(base64.b64decode(inline['data']))) as im:
                 im.convert('RGB').save(output_dir/'image.png')
             filename, kind = 'image.png','image'
+        elif j['engine'] == 'music':
+            from music_cloud import render_music
+            filename, kind = render_music(p['fields'], output_dir, progress)
+            j['ai_generated'] = True
         elif j['engine'] == 'translate':
             from translation import render_translation
             source = asset_path(p['video_id'], 'video')

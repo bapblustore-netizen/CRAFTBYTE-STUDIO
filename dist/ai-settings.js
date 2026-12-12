@@ -1,6 +1,7 @@
 const aiProviders = [
   {name:'OpenAI', keys:{OPENAI_API_KEY:'Khóa API', OPENAI_TEXT_MODEL:'Model viết và dịch'}, ready:()=>health.openai_text},
   {name:'ElevenLabs', keys:{ELEVENLABS_API_KEY:'Khóa API'}, ready:()=>health.elevenlabs},
+  {name:'fal.ai · NHẠC AI', keys:{FAL_KEY:'Khóa API fal.ai'}, ready:()=>Boolean(health.ai_settings?.saved?.FAL_KEY)},
   {name:'Muse', keys:{MUSE_PROVIDER:'Nhà cung cấp', MUSE2API_KEY:'Khóa muse2api', USEAPI_TOKEN:'Token useapi'}, ready:()=>integrationState.muse_configured},
   {name:'Facebook Page', keys:{FACEBOOK_PAGE_ID:'Page ID', FACEBOOK_PAGE_ACCESS_TOKEN:'Page access token có quyền đăng bài'}, ready:()=>integrationState.facebook_configured},
   {name:'YouTube', keys:{YOUTUBE_ACCESS_TOKEN:'OAuth access token có quyền tải video và đọc trạng thái kênh'}, ready:()=>Boolean(health.ai_settings?.saved?.YOUTUBE_ACCESS_TOKEN)},

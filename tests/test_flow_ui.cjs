@@ -62,7 +62,7 @@ function harness() {
 }
 
 async function main() {
-  assert.equal(catalog.length,22);
+  assert.equal(catalog.length,23);
   assert.equal(studio.engine,'planning','Flow must never resolve to the slideshow engine');
   assert.deepEqual(studio.fields.slice(0,2),['Tên kịch bản','Ý tưởng'],'legacy field names must remain stable');
   let h=harness();
