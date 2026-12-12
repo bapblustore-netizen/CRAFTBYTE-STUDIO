@@ -1,5 +1,9 @@
 # craftbyte Studio
 
+## Kết nối Muse và ChatGPT qua MCP
+
+Dùng [MCP trực tiếp trên VPS](https://studio.craftbyte.asia/mcp) để soạn mẫu hoặc kết nối với dự án của Studio. Xem [phân quyền, kiểm tra và triển khai](docs/DIRECT_MCP.md).
+
 ## Muse web và luồng video có tiếng
 
 Mở **Muse · Quảng cáo đời thường** để lưu ảnh sản phẩm thật, bối cảnh, prompt và lời thoại; sao chép sang tài khoản tại `https://muse.ai/`, rồi nhập MP4 trả về. Mẫu đồ gia dụng/chó mèo giữ thông tin sản phẩm và không tự gọi nhà cung cấp. Mục API Muse cũ vẫn là lựa chọn riêng, có cấu hình và hạn mức riêng. Xem [brief bapblustore](examples/bapblustore-muse-lifestyle.md) và [trạng thái Muse](docs/MUSE_AUDIT.md).

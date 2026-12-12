@@ -1,6 +1,7 @@
 """craftbyte Studio local application. Run one worker; bind to localhost only."""
 from __future__ import annotations
 import ai_settings
+import studio_mcp
 from deployment_gate import work_slot
 import base64
 import hashlib
@@ -60,6 +61,7 @@ def connection():
     return c
 
 def init_db():
+    studio_mcp.init(connection)
     with connection() as c:
         for name in ['projects', 'assets', 'jobs', 'schedules', 'voice_catalog']:
             c.execute(f'CREATE TABLE IF NOT EXISTS {name} (id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated TEXT NOT NULL)')
@@ -201,6 +203,11 @@ async def local_boundary(request: Request, call_next):
     host = request.url.hostname
     if host not in {'127.0.0.1', 'localhost', 'testserver', '[::1]', '::1'}:
         return JSONResponse({'detail':'Chỉ hỗ trợ truy cập localhost.'}, status_code=403)
+    if request.url.path == '/mcp':
+        origins = request.headers.getlist('origin')
+        if origins and (len(origins)!=1 or origins[0] not in studio_mcp.ORIGINS | {str(request.base_url).rstrip('/')}):
+            return JSONResponse({'detail':'Invalid Origin'},status_code=403)
+        return await call_next(request)
     bridge = request.url.path == '/api/extension/import'
     origin = request.headers.get('origin','')
     extension = bool(re.fullmatch(r'chrome-extension://[a-p]{32}',origin))
@@ -947,6 +954,8 @@ def source_download():
         import subprocess
         subprocess.run([sys.executable,str(ROOT/'build.py')],cwd=ROOT,check=True,capture_output=True)
     return FileResponse(target,filename='craftbyte-studio-source.zip')
+
+studio_mcp.install(sys.modules[__name__])
 
 class FrontendStaticFiles(StaticFiles):
     async def get_response(self, path, scope):

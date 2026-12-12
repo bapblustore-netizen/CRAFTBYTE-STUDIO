@@ -36,8 +36,8 @@ function aiSettingsPanel() {
       '</div>'+button('Lưu '+provider.name,'save-provider','primary','type="button" data-provider="'+index+'"')+
       '</form>'+sync+(provider.name==='Muse'?museAccountsPanel():'')+'</details>';
   }).join('') : '<p class="notice">Cần kết nối máy chủ Studio để quản lý khóa dùng chung.</p>';
-  return '<section><h2>Kết nối dùng chung</h2><p>Khóa và model được lưu trên máy chủ cho tất cả studio. Khóa đã nhập được giữ lại khi để trống.</p>'+
-    cards+'</section>'+otherConnections();
+  return directMcpPanel()+'<details class="panel"><summary>API, model và kênh đăng · tùy chọn</summary><section><p>Khóa và model được lưu trên máy chủ cho tất cả studio. Khóa đã nhập được giữ lại khi để trống.</p>'+
+    cards+'</section></details>'+otherConnections();
 }
 
 actions['save-provider'] = async (buttonEl) => {
