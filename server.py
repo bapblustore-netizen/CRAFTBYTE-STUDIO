@@ -288,6 +288,35 @@ def health():
                 gemini_image=bool(os.getenv('GEMINI_API_KEY') and os.getenv('GEMINI_IMAGE_MODEL')),
                 edge_tts=importlib.util.find_spec('edge_tts') is not None)
 
+class LyricBrief(BaseModel):
+    idea: str = Field(min_length=1,max_length=500)
+    style: str = Field(max_length=500)
+    seconds: int = Field(ge=30,le=180)
+
+
+@app.post('/api/music/lyrics')
+def local_lyrics(brief: LyricBrief):
+    from song import check_voice, score
+    lines=max(4,brief.seconds//5)
+    instruction=(f'Viết lời bài hát mới tiếng Việt, {lines} dòng, mỗi dòng 5–7 âm tiết. '
+                 'Chia [Verse] và [Chorus]. Chỉ trả về lời, mỗi câu trên một dòng.')
+    try:
+        response=httpx.post('http://127.0.0.1:11434/api/chat',trust_env=False,timeout=150,
+            json={'model':os.getenv('OLLAMA_MODEL') or 'qwen2.5:7b','stream':False,
+                  'options':{'num_predict':1600},
+                  'messages':[{'role':'system','content':instruction},
+                              {'role':'user','content':brief.idea+' · '+brief.style}]})
+        response.raise_for_status()
+        lyrics=response.json()['message']['content'].strip()
+    except (httpx.HTTPError,ValueError,KeyError,AttributeError,TypeError) as ex:
+        raise HTTPException(503,'Chưa nhận được lời từ Ollama. Kiểm tra model trên máy chạy Studio hoặc dùng mẫu MCP.') from ex
+    try:
+        check_voice(score(lyrics,brief.seconds,96)[1])
+    except ValueError as ex:
+        raise HTTPException(422,str(ex)) from ex
+    return {'lyrics':lyrics}
+
+
 @app.get('/api/projects')
 def projects():
     return [public_project(project) for project in all_rows('projects')]
@@ -575,7 +604,12 @@ def validate_job(p):
     engine = CATALOG[p['studio']]['engine']
     if engine in ['profile','external','style','channel','batch','planning']:
         raise ValueError('Studio này chỉ lưu hồ sơ/dự án; chưa có engine sinh media.')
-    if engine == 'music':
+    if engine == 'music' and p['fields'].get('music_mode','fal') != 'fal':
+        from music_video import inputs
+        if not health()['ffmpeg']:
+            raise ValueError('Cài FFmpeg và FFprobe để dựng MV.')
+        inputs(p,asset_path)
+    elif engine == 'music':
         from music_cloud import music_input
         music_input(p['fields'])
         if not os.getenv('FAL_KEY', '').strip():
@@ -874,6 +908,11 @@ def process_job(id):
             with Image.open(io.BytesIO(base64.b64decode(inline['data']))) as im:
                 im.convert('RGB').save(output_dir/'image.png')
             filename, kind = 'image.png','image'
+        elif j['engine']=='music' and p['fields'].get('music_mode','fal')!='fal':
+            from music_video import render as render_mv
+            filename,kind=render_mv(p,output_dir,asset_path,progress)
+            j['ai_generated']=True
+            j['music_audio']=f'/media/outputs/{id}/song.mp3'
         elif j['engine'] == 'music':
             from music_cloud import render_music
             filename, kind = render_music(p['fields'], output_dir, progress)
@@ -890,6 +929,8 @@ def process_job(id):
         caption = fit_caption(*project_caption_parts(p))
         (output_dir/'caption.txt').write_text(caption,encoding='utf8')
         deliverables = [filename,'project.json','caption.txt']
+        if j.get('music_audio'):
+            deliverables.append('song.mp3')
         if (output_dir/'subtitles.srt').is_file():
             deliverables.append('subtitles.srt')
         if j['engine'] == 'translate':

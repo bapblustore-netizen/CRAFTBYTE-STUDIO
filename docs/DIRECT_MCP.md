@@ -21,3 +21,13 @@ Dùng `get_project` lấy revision trước khi gọi `save_project_script`, gi�
 Sau khi nhánh game-workflow được triển khai và backend trả đúng ba công cụ công khai, quản trị viên chạy `python3 -I /opt/craftbyte-releases/current/tools/mcp.py` trên máy chủ. Kiểm tra đúng bản phát hành trước khi chạy. Tệp cài đặt chỉ thay đổi virtual host Studio, tạo bản sao trong /root, kiểm tra cấu hình, reload Nginx rồi thử TLS trên máy chủ. Nếu kiểm tra thất bại, tự khôi phục bản sao. Khi cấu hình đã tồn tại, chạy lại chỉ kiểm tra. Cấu hình giữ Basic Auth cho các đường dẫn riêng, mở chính xác /mcp, giới hạn 64 KiB và 8 yêu cầu/giây mỗi IP với burst 30. Khi cần gỡ thủ công, khôi phục đúng bản sao của virtual host sau khi đối chiếu các thay đổi khác, kiểm tra nginx -t rồi reload.
 
 Chạy `python -m unittest discover -s tests -p test_direct_mcp.py` để thử trên kho tạm.
+
+## Ca khúc và video lời bài hát
+
+Trong Muse hoặc ChatGPT đã gắn máy chủ, thử “Gọi prepare_music với sample=true, ratio 16:9”. Hoặc viết lời tiếng Việt mỗi câu một dòng rồi truyền lyrics, style (pop, acoustic, calm, modern, playful), bpm (65–150), seconds (30–180) và ratio. Kết quả có thông số và gợi ý ảnh cho từng đoạn. Nếu ứng dụng đã lưu lược đồ trước đó, tải lại danh sách công cụ.
+
+- Không cần khóa để nhận mẫu. Với quyền chỉ đọc, dán lời vào Nhạc AI. Với quyền sửa, có thể gọi create_music_draft kèm title và request_id UUID mới, sau đó mở dự án để duyệt.
+- Chọn Dựng MV + MP3 ở Studio. Máy chạy Python dùng CPU để tổng hợp giọng tiếng Việt theo âm tiết và phối nhạc. Giọng điện tử có thể phát âm chưa rõ. Giữ 5–7 âm tiết mỗi câu và khoảng 5 giây mỗi dòng. BPM được căn theo số ô nhịp tròn. Có thể chọn Không lời.
+- Ollama là tùy chọn viết lời trên máy chạy Studio, dùng OLLAMA_MODEL và cổng loopback 11434. Khi chưa cài, dùng bài mẫu hoặc chép prompt sang Muse / ChatGPT. Không tự chuyển sang dịch vụ trả phí.
+- Có thể dùng MP3/WAV có giọng hát thay cho bản tổng hợp, và một ảnh bìa thay cho hoạt cảnh mặc định. Mốc lời bản thu được chia đều theo dòng. Studio chưa tự nhận diện giọng hát hoặc tự tạo ảnh từ gợi ý.
+- Hàng đợi chạy từng tác vụ. Gói tải về có video H.264/AAC, MP3 và SRT nếu có lời. Chế độ fal.ai riêng chỉ trả WAV và dùng hạn mức của nhà cung cấp.

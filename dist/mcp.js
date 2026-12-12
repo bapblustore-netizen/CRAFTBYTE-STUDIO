@@ -53,14 +53,67 @@ actions['mcp-revoke']=async()=>{
   if(!confirm('Thu hồi toàn bộ mã MCP của VPS? Các kết nối dùng mã này sẽ mất quyền truy cập dự án.'))return;
   await manageMcp('/revoke',{});toast('Đã thu hồi mã MCP.');
 };
-actions['mcp-music']=async()=>{
-  const form=$('#studio-form'),f=form.elements,initial=[f.f1.value,f.f3.value,f.f4.value].join('|');
-  const style=$('#mcp-style').value;
-  const {fields}=await publicMcp('prepare_music',{style,seconds:Number(f.f4.value)});
-  if(form!==$('#studio-form')||initial!==[f.f1.value,f.f3.value,f.f4.value].join('|')||style!==$('#mcp-style').value)return;
-  if((f.f1.value||f.f2.value)&&!confirm('Đổi sang nhạc không lời theo mẫu? Lời bài hát vẫn được giữ trong ô nhập.'))return;
-  f.f1.value=fields['Phong cách'];f.f3.value='Không lời';syncDraft();
-  toast('Đã điền thông số. Chưa chạy dịch vụ tạo nhạc.');
+document.addEventListener('change',event=>{
+  const f=event.target.form;
+  if(f?.dataset.studio!=='music')return;
+  if(event.target.name==='music_mode')f.dataset.mode=event.target.value;
+  if(event.target.name==='arrangement')f.elements.bpm.value={pop:96,calm:78,playful:104,modern:110,acoustic:96}[event.target.value];
+});
+function musicBrief(){
+  syncDraft();
+  const form=$('#studio-form');
+  const signature=draftSignature(draft);
+  const values=draft.fields;
+  return {values,idea:values.idea||values['Tên bài hát'],form,
+    valid:()=>{syncDraft();return form===$('#studio-form')&&signature===draftSignature(draft);}};
+}
+actions['mv-sample']=async()=>{
+  const {valid,values}=musicBrief();
+  if((values['Lời bài hát']||values['Tên bài hát'])&&!confirm('Thay lời, bản phối và khung hình bằng bài mẫu?'))return;
+  const result=await publicMcp('prepare_music',{sample:true});
+  if(!valid())return;
+  if(!result.fields['Lời bài hát'])throw Error('Máy chủ chưa có bài mẫu MV.');
+  Object.assign(draft.fields,result.fields,{'Tên bài hát':'Đèn bên sông',idea:'Một vòng xe qua cầu trong ký ức mùa hè.'});
+  draft.ratio=result.ratio;draft.image_id='';draft.audio_id='';
+  render();toast('Đã nạp Đèn bên sông. Bấm Dựng MV + MP3 để xuất.');
+};
+actions['mv-brief']=()=>{
+  const {values:v,idea}=musicBrief();
+  const seconds=Number(v['Thời lượng (giây)'])||90;
+  const prompt=`Sáng tác ca khúc tiếng Việt nguyên bản về ${idea||'đèn phố bên sông'}. Phong cách ${v['Phong cách']}, ${v.bpm} BPM, dài ${seconds} giây, MV ${draft.ratio}. Viết ${Math.floor(seconds/5)} câu, mỗi câu 5–7 âm tiết, chia [Verse] và [Chorus], có câu móc dễ nhớ. Cho lời trong khối riêng để dán vào Studio. Nếu đã kết nối MCP Craftbyte, dùng prepare_music với lyrics là phần lời, style "${v.arrangement}", seconds ${seconds}, bpm ${v.bpm} và ratio "${draft.ratio}". Đề xuất một prompt ảnh không chữ cho mỗi đoạn. Chưa lưu hay chạy dịch vụ tính phí.`;
+  modal('Muse / ChatGPT',`<p>Chép prompt vào ứng dụng bạn chọn rồi dán phần lời về Studio. Không tự gửi dữ liệu.</p>
+    <label class="field"><span>Prompt</span><textarea id="song-prompt" rows="8" readonly>${esc(prompt)}</textarea></label>
+    <div class="buttons">${button('Sao chép','mv-copy','primary')}<a class="btn" target="_blank" rel="noopener" href="https://muse.ai/">Muse</a><a class="btn" target="_blank" rel="noopener" href="https://chatgpt.com/">ChatGPT</a>${button('Đóng','close-modal')}</div>`);
+};
+actions['mv-copy']=async()=>{
+  const box=$('#song-prompt');
+  try{await navigator.clipboard.writeText(box.value);toast('Đã sao chép prompt.');}
+  catch{box.select();toast('Nhấn Ctrl+C hoặc ⌘C để sao chép.');}
+};
+actions['mv-ollama']=async()=>{
+  const {values:v,idea,form,valid}=musicBrief();
+  if(!idea)throw Error('Nhập ý tưởng hoặc tên bài hát trước.');
+  if(v['Lời bài hát']&&!confirm('Thay lời hiện tại bằng lời mới từ Ollama?'))return;
+  toast('Đang viết lời bằng Ollama trên máy chạy Studio…');
+  const {lyrics}=await api('/music/lyrics','POST',{idea,style:v['Phong cách'],seconds:Number(v['Thời lượng (giây)'])});
+  if(!valid())return;
+  form.elements.f2.value=lyrics;form.elements.f3.value='Tiếng Việt';syncDraft();
+};
+actions['mv-scenes']=async()=>{
+  const {values:v,valid}=musicBrief();
+  const {scenes}=await publicMcp('prepare_music',{style:v.arrangement,lyrics:v['Ngôn ngữ']==='Không lời'?'':v['Lời bài hát'],
+    seconds:Number(v['Thời lượng (giây)']),bpm:Number(v.bpm),ratio:draft.ratio});
+  if(!valid())return;
+  modal('Gợi ý cảnh từ MCP',`<p>Dùng các prompt này để tự tạo ảnh rồi chọn một ảnh nền. Studio mặc định dựng cảnh sông đêm.</p><ol>${scenes.map(x=>'<li>'+esc(x)+'</li>').join('')}</ol>${button('Đóng','close-modal')}`);
+};
+actions['mv-render']=async()=>{
+  const {values:v,form}=musicBrief();
+  if(!v['Tên bài hát'])throw Error('Nhập tên bài hát trước khi dựng.');
+  if(v.music_mode==='fal'&&!confirm('Gửi lời và phong cách đến fal.ai để tạo WAV có phí?'))return;
+  if(v.music_mode==='track'&&!draft.audio_id)throw Error('Chọn bản thu trong thư viện.');
+  if(v.music_mode==='local'&&v['Ngôn ngữ']!=='Không lời'&&!v['Lời bài hát'])throw Error('Nhập lời hoặc chọn Không lời.');
+  if(!form.reportValidity())return;
+  await run();
 };
 actions['mcp-sales']=async()=>{
   syncDraft();

@@ -32,6 +32,10 @@ class Input(BaseModel):
 
 class Music(Input):
     style: Literal[tuple(MUSIC)] = 'acoustic'
+    lyrics: str = Field(default='',max_length=5500,description='Lời tiếng Việt, mỗi câu một dòng. Bỏ trống cho bản không lời.')
+    bpm: int | None = Field(default=None,ge=65,le=150,strict=True)
+    ratio: Literal['9:16','16:9','1:1'] = '16:9'
+    sample: bool = Field(default=False,strict=True,description='Dùng bài mẫu Đèn bên sông 90 giây.')
     seconds: int = Field(default=30, ge=30, le=180, strict=True)
 
 
@@ -66,8 +70,20 @@ class Grant(Input):
 
 
 def music(a):
-    tags = MUSIC[a.style]+', instrumental advertising bed, clean ending, no vocals, space for voiceover'
-    return {'fields':{'Phong cách':tags,'Lời bài hát':'','Ngôn ngữ':'Không lời','Thời lượng (giây)':str(a.seconds)},
+    from song import DEMO
+    from music_video import TEMPOS
+    lyrics = DEMO if a.sample else a.lyrics
+    style = 'pop' if a.sample else a.style
+    bpm = 96 if a.sample else a.bpm or TEMPOS[style]
+    seconds = 90 if a.sample else a.seconds
+    tags = MUSIC[style].rsplit(', ',1)[0]+f', {bpm} BPM'
+    tags += ', Vietnamese synth vocal' if lyrics else ', instrumental advertising bed, clean ending, no vocals, space for voiceover'
+    sections = [s.strip() for s in lyrics.splitlines() if s.strip().startswith('[')][:12]
+    return {'fields':{'Phong cách':tags,'Lời bài hát':lyrics,'Ngôn ngữ':'Tiếng Việt' if lyrics else 'Không lời',
+                      'Thời lượng (giây)':str(seconds),'bpm':str(bpm),'arrangement':style,'music_mode':'local'},
+            'ratio':a.ratio,'scenes':[f'{s[:60]} · {a.ratio} · {tags.split(",")[0]} · {view}, ánh trăng trên sông, cùng tông xanh tím, không chữ'
+                        for s,view in zip(sections or ['Intro','Hook','Outro'],
+                                          ['toàn cảnh phố đêm','đèn cầu phản chiếu','cận cảnh gợn sóng','trăng lên sau núi']*3)],
             'studio':'https://studio.craftbyte.asia/#music','rendered':False}
 
 
@@ -122,14 +138,14 @@ def new_music(server, a):
     # A retry cannot overwrite an edited project or submit another job.
     key = uuid.uuid5(uuid.NAMESPACE_URL,'craftbyte:music-draft:'+str(a.request_id))
     fields = {'Tên bài hát':a.title,**music(a)['fields']}
-    project = server.Project(id=key,studio='music',title=a.title,fields=fields).model_dump(mode='json')
+    project = server.Project(id=key,studio='music',title=a.title,fields=fields,ratio=a.ratio).model_dump(mode='json')
     project.update(updated=server.now(),revision_required=True)
     with server.connection() as db:
         db.execute('BEGIN IMMEDIATE')
         prior = db.execute('SELECT payload FROM projects WHERE id=?',(str(key),)).fetchone()
         if prior:
             project = json.loads(prior[0])
-            if project.get('studio')!='music' or project.get('fields')!=fields:
+            if project.get('studio')!='music' or project.get('fields')!=fields or project.get('ratio')!=a.ratio:
                 raise HTTPException(409,'Mã yêu cầu đã được sử dụng cho một bản khác.')
         else:
             db.execute('INSERT INTO projects VALUES (?,?,?)',(str(key),json.dumps(project),project['updated']))
@@ -148,7 +164,7 @@ def install(server):
         'list_sales_templates': ('Liệt kê các mẫu bán hàng.',Input,
             lambda _: [{'angle':key,'label':v[0],'category':v[1]} for key,v in ANGLES.items()]),
         'prepare_sales_video': ('Soạn kịch bản và prompt video bán hàng từ thông tin cung cấp.',Sales,sales),
-        'prepare_music': ('Soạn thông số nhạc nền cho NHẠC AI. Không tạo file âm thanh.',Music,music),
+        'prepare_music': ('Chuẩn bị MV, BPM và gợi ý cảnh. Nhận lyrics tiếng Việt hoặc sample=true. Không chạy render.',Music,music),
     }
     read = {
         'list_projects': ('Danh sách dự án trên VPS.',Projects,lambda a:server.bridge_projects(a.cursor,a.limit,a.studio)),

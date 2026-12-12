@@ -5,7 +5,7 @@ import zipfile
 ROOT=Path(__file__).resolve().parent
 OUTPUT=ROOT/'dist/craftbyte-studio-source.zip'
 # Whitelist the distributable source, rather than relying on a secret scan.
-files=['README.md','server.py','studio_mcp.py','sales_data.json','mcp.html','music_cloud.py','ai_settings.py','deployment_gate.py','media.py','audio_check.py','translation.py','voices.py','subtitle_ocr.py','setup-translation.bat','requirements-translation.txt','integrations.py','automation.py','campaigns.py','video_publication.py','publication_package.py','destinations.py','product_input.py','pipeline.py','catalog_builder.py','build.py','start.bat','start.sh','requirements.txt','requirements-voice.txt','.env.example','package.json','.gitignore']
+files=['README.md','server.py','studio_mcp.py','sales_data.json','mcp.html','music_cloud.py','music_video.py','song.py','ai_settings.py','deployment_gate.py','media.py','audio_check.py','translation.py','voices.py','subtitle_ocr.py','setup-translation.bat','requirements-translation.txt','integrations.py','automation.py','campaigns.py','video_publication.py','publication_package.py','destinations.py','product_input.py','pipeline.py','catalog_builder.py','build.py','start.bat','start.sh','requirements.txt','requirements-voice.txt','.env.example','package.json','.gitignore']
 for directory in ['docs','tests','examples','tools','extension','web']:
  for path in (ROOT/directory).rglob('*'):
   if path.is_file() and '__pycache__' not in path.parts and path.suffix not in {'.pyc','.zip'}:

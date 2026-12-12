@@ -89,3 +89,17 @@ button:disabled:not([aria-busy=true]){cursor:not-allowed}
 .sales-preview strong{color:var(--accent);font-size:.9rem;font-variant-numeric:tabular-nums}
 .sales-entry{margin:.6rem 0 1rem}
 @media(max-width:560px){.sales-fields{grid-template-columns:minmax(0,1fr)}.sales-picker{padding:1rem}.sales-picker h2{font-size:1.3rem}.sales-picker .buttons .btn{width:100%}}
+
+.mv-form{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.mv-form .panel{min-width:0}
+.mv-form .mv-intro{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;grid-column:1/-1;background:linear-gradient(115deg,#191938,#362543 50%,#533535);color:#fff2db;border-color:#624558}
+.mv-form .mv-intro strong{font-size:24px;letter-spacing:-.6px}
+.mv-form .mv-intro p{margin:0;color:#f5d9bc}
+.mv-form h2{font-size:18px;margin:0 0 18px}
+.mv-form .buttons{margin:0 0 16px;flex-wrap:wrap}
+.mv-form .mv-intro .buttons{margin:0}
+.mv-form textarea{min-height:190px;line-height:1.55}
+.mv-form small,.mv-form p{color:var(--muted)}
+.mv-form select{max-width:100%;text-overflow:ellipsis}
+.mv-form:not([data-mode=track]) .mv-track,.mv-form:not([data-mode=fal]) .mv-fal,.mv-form:not([data-mode=local]) .mv-local,.mv-form[data-mode=fal] .mv-video,.mv-form[data-mode=track] .mv-time{display:none}
+@media(max-width:1100px){.mv-form{grid-template-columns:minmax(0,1fr)}}

@@ -121,7 +121,7 @@
     "headline": "Tạo bài hát",
     "group": "audio",
     "icon": "music",
-    "description": "Tạo bài hát có giọng hát hoặc nhạc không lời trên cloud.",
+    "description": "Soạn lời với Muse, ChatGPT hoặc Ollama. Dựng MV và MP3 trên máy chạy Studio.",
     "fields": [
       "Tên bài hát",
       "Phong cách",

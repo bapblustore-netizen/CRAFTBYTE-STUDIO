@@ -10,7 +10,7 @@ items=[
 ('images','Ảnh AI','Biến trí tưởng tượng thành hình ảnh.','creative','image','Viết prompt, chọn phong cách và tạo ảnh bằng Gemini khi có cấu hình.',['Tên bộ ảnh','Mô tả hình ảnh'],'image'),
 ('characters','Nhân vật','Một diện mạo. Xuyên suốt câu chuyện.','creative','users','Lưu hồ sơ, ảnh tham chiếu và đặc điểm nhận diện của nhân vật.',['Tên nhân vật','Ngoại hình','Tính cách','Giọng nói'],'profile'),
 ('dharma','Phật pháp & Đạo lý','Nội dung chậm. Giá trị sâu.','video','sun','Biên soạn nội dung suy ngẫm, dùng ảnh và âm thanh của bạn để dựng video.',['Tên bài chia sẻ','Nội dung'],'slideshow'),
-('music','NHẠC AI','Tạo bài hát','audio','music','Tạo bài hát có giọng hát hoặc nhạc không lời trên cloud.',['Tên bài hát','Phong cách','Lời bài hát','Ngôn ngữ','Thời lượng (giây)'],'music'),
+('music','NHẠC AI','Tạo bài hát','audio','music','Soạn lời với Muse, ChatGPT hoặc Ollama. Dựng MV và MP3 trên máy chạy Studio.',['Tên bài hát','Phong cách','Lời bài hát','Ngôn ngữ','Thời lượng (giây)'],'music'),
 ('podcast','Podcast','Câu chuyện bắt đầu từ giọng nói.','audio','mic','Tạo video sóng âm từ bản thu và xuất MP4 theo tỉ lệ bạn chọn.',['Tên tập','Nội dung mô tả'],'waveform'),
 ('audio-lab','Audio Lab & Phụ đề','Cho âm thanh rõ nét hơn.','audio','sliders','Chuẩn hóa âm lượng, giảm nhiễu cơ bản và xuất WAV. Lưu phụ đề SRT đã nhập.',['Tên bản thu','Phụ đề SRT'],'audio'),
 ('translate','Dịch video','Dịch video sang tiếng Việt','audio','book','Dịch lời thoại tiếng Trung, Anh, Hàn hoặc Nhật. Xuất MP4 kèm phụ đề và giọng Việt tùy chọn.',['Tên video'],'translate'),
