@@ -18,3 +18,29 @@
 .translation-help {padding-inline-start:1.5rem;line-height:1.65}
 .translation-help li + li {margin-top:.8rem}
 .translation-help code {overflow-wrap:anywhere}
+
+/* Primary connection and script handoff */
+.mcp-panel{margin-bottom:1.25rem;border-color:var(--accent);background:linear-gradient(115deg,var(--accent-soft),var(--surface) 68%);padding:clamp(1.1rem,3vw,2rem)}
+.mcp-panel h2{font-size:clamp(1.35rem,3vw,1.85rem);margin:.4rem 0;line-height:1.25}
+.mcp-panel p,.api-options p,#scene-review p{font-size:1rem;max-width:70ch;overflow-wrap:anywhere}
+.mcp-label{display:flex;align-items:center;gap:.55rem;color:var(--accent);font-weight:700}
+.mcp-panel code{display:block;overflow-wrap:anywhere;margin-top:.6rem;user-select:all}
+.mcp-panel summary,.api-options summary,.scene-more summary{cursor:pointer;font-weight:600;min-height:2.3rem;line-height:2.3rem;font-size:.9rem}
+.mcp-panel summary:focus-visible,.api-options summary:focus-visible,.scene-more summary:focus-visible{outline:2px solid var(--accent)}
+.mcp-panel #mcp-result,#scene-feedback{font-size:.9rem;color:var(--muted)}
+.api-options{margin:1rem 0}.scene-more[open]{flex-basis:100%}
+#scene-review p{padding:.9rem;background:var(--surface2);border-radius:10px}
+#brief-copy{width:100%;margin:.8rem 0;resize:vertical}
+@media(max-width:560px){.mcp-panel .btn,.mcp-panel .buttons{width:100%}.mcp-panel .btn{white-space:normal}}
+.mcp-panel #mcp-result{margin-top:.75rem}.mcp-panel .buttons{gap:.65rem}
+.sales-picker{width:min(740px,94vw);max-width:94vw;max-height:90dvh;overflow:auto;color:var(--text);font-size:1rem}
+.sales-picker .field{margin-bottom:.65rem;min-width:0}
+.sales-picker .field span,.sales-picker .sales-note{font-size:.9rem;color:var(--muted)}
+.sales-picker .field input,.sales-picker .field select,.sales-picker textarea{width:100%;font-size:1rem;min-width:0}
+.sales-picker summary{cursor:pointer;padding:.5rem 0;color:var(--accent)}
+.sales-fields{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:0 1rem}
+.sales-preview{margin:.8rem 0;background:var(--surface2);border-radius:12px;padding:.4rem 1rem}
+.sales-preview p{display:grid;grid-template-columns:4rem minmax(0,1fr);gap:.6rem;margin:.65rem 0;line-height:1.45;overflow-wrap:anywhere}
+.sales-preview strong{color:var(--accent);font-size:.9rem;font-variant-numeric:tabular-nums}
+.sales-entry{margin:.6rem 0 1rem}
+@media(max-width:560px){.sales-fields{grid-template-columns:minmax(0,1fr)}.sales-picker{padding:1rem}.sales-picker h2{font-size:1.3rem}.sales-picker .buttons .btn{width:100%}}

@@ -38,7 +38,7 @@ Có sẵn `examples/affiliate-demo.json`: vào Thư viện → Nhập JSON. Vide
 ## Luồng affiliate mới (v0.2)
 
 1. **Kết nối → Extension Shopee**: tải extension ZIP, cài dạng unpacked, lấy mã ghép nối từ localhost. Chọn ảnh của sản phẩm đang mở → Gửi vào studio → Thư viện → Cập nhật.
-2. **Video bán hàng**: mỗi cảnh có ảnh riêng. Dùng OpenAI viết kịch bản hoặc Brief cho ChatGPT rồi nhập JSON. Gemini chỉ gọi khi chọn rõ nút tùy chọn.
+2. **Video bán hàng**: mỗi cảnh có ảnh riêng. Ưu tiên ChatGPT qua MCP trên Studio web. OpenAI API là lựa chọn bổ sung. Gemini chỉ gọi khi chọn rõ nút tùy chọn.
 3. **Tiến trình 7 bước**: Trích xuất → Ảnh nhân vật/sản phẩm → Phân cảnh → Lồng tiếng → Dựng hình → Ghép video → Xuất bản. Trạng thái lấy từ backend; bỏ qua giọng đọc/ảnh AI được ghi rõ.
 4. **Muse Studio**: chọn dự án, prompt và tài khoản; tùy chọn đổi tài khoản khi hết quota; theo dõi tạo/tải video. Đây là đường tạo clip AI riêng, chưa tự ghép các clip Muse thành video dài.
 5. **Đăng Facebook Page**: chọn video hoàn tất, xem video/caption và lưu nháp; duyệt Page và giờ đăng. Giữ máy bật, studio đang chạy. MP4 đã xuất không đồng nghĩa đã đăng Facebook.
@@ -155,6 +155,29 @@ Thiết kế tham khảo mã nguồn [LOCAL-TRANSLATOR](https://github.com/onepi
 ### Nạp thêm giọng ElevenLabs (v0.4.1)
 
 Trong tài khoản ElevenLabs, chọn giọng trong Voice Library và thêm vào My Voices nếu cần. Đặt `ELEVENLABS_API_KEY` trong file `.env` cùng thư mục với start.bat, cấp quyền liệt kê giọng và tạo Text to Speech, rồi khởi động lại Studio. Trong mục Dịch video, Video bán hàng, Phòng thu giọng đọc hoặc cấu hình FFmpeg của quy trình Một link, bấm **Nạp giọng ElevenLabs**. Chọn giọng theo tên và bấm **Nghe mẫu ElevenLabs** nếu giọng có sẵn audio mẫu. Nút nghe mẫu phát tệp có sẵn của nhà cung cấp. Giọng đã chọn được lưu với dự án hoặc cấu hình, như giọng Edge. Khi chạy, lời tiếng Việt được gửi tới ElevenLabs để tạo MP3 bằng Flash v2.5 và dùng credit của tài khoản. Hoài My và Nam Minh qua Edge không cần khóa ElevenLabs. Nếu đã có MP3 thu sẵn, dùng studio Lồng tiếng video để ghép.
+
+
+## Mẫu bán hàng và kết nối Muse
+
+Trong Video bán hàng hoặc trang Shopee, mở **18 mẫu kịch bản và prompt**. Chọn góc kể, thời lượng 15, 30 hay 60 giây, tên ngắn và đặc điểm đã xác nhận. Duyệt lời dẫn rồi áp dụng hoặc sao chép prompt. Trang Shopee dựng ảnh và chữ, thời lượng theo mẫu chỉ áp dụng khi lời còn nguyên trong tab. Sau khi sửa hoặc tải lại, mỗi cảnh kéo dài 3 giây.
+
+Điểm kết nối công khai cho Muse là [https://bapblu-creator-studio.workspace-914891.chatgpt.site/muse/mcp](https://bapblu-creator-studio.workspace-914891.chatgpt.site/muse/mcp). Dùng Streamable HTTP, không cần khóa. GET trong trình duyệt mở trang kiểm tra. Các lệnh POST JSON-RPC chỉ xử lý dữ liệu gửi kèm và mẫu tĩnh.
+
+- `list_sales_templates` liệt kê các góc kể chuyện.
+- `prepare_sales_video` nhận `name`, `angle` và tùy chọn `seconds`, `feature`, `price`.
+- `prepare_music` tạo thông số nhạc nền không lời cho [Nhạc AI trên VPS](https://studio.craftbyte.asia/#music). Chọn `acoustic`, `pop`, `calm`, `modern` hoặc `playful` và 30, 60, 90, 120 hay 180 giây. Chép thông số sang Studio để dùng.
+
+Không gửi khóa, dữ liệu cá nhân hoặc dự án riêng vào công cụ mẫu. Điểm kết nối này không dùng kho tài khoản, không gửi lệnh sang VPS và không chạy fal.ai. Chạy `node tests/test_muse_templates.mjs` để kiểm tra.
+
+## Viết kịch bản qua MCP tùy chỉnh
+
+Trong **Cài đặt**, chọn **Kiểm tra MCP** để kiểm tra danh sách công cụ và quyền đọc thư viện. Mở ứng dụng craftbyte Studio trong ChatGPT bằng cùng tài khoản. Phép thử trên web chỉ xác minh máy chủ và quyền đọc, không kiểm tra trạng thái cài ứng dụng trong từng cuộc trò chuyện.
+
+- **Sản phẩm Shopee** — chọn sản phẩm, sao chép yêu cầu, gửi trong ChatGPT và chọn **Nhận kịch bản**. Khi lưu, gửi kèm `version` đã đọc để tránh ghi đè bản mới.
+- **Trình soạn cảnh** — chọn **Viết với ChatGPT · MCP**, xem kỹ dữ liệu trong yêu cầu trước khi sao chép, gửi qua ứng dụng rồi quay lại cùng tab. Chọn **Nhận kịch bản**, xem trước rồi áp dụng và lưu. Mỗi mã chỉ nhận một bản nháp cho đúng tài khoản và có hiệu lực trong 24 giờ. Máy chủ lưu kết quả riêng, không tự sửa dự án.
+- **Máy chủ Python** — mở Studio web qua liên kết MCP hoặc dùng chức năng nhập JSON. Kho web không tự đồng bộ dự án cục bộ. API bổ sung chỉ chạy khi được chọn. Lỗi MCP không kích hoạt dịch vụ khác.
+
+Chạy `node tests/test_mcp_first.mjs` và `node tests/test_web.mjs` để kiểm tra bằng dữ liệu thử.
 
 ## Studio web · Shopee và ChatGPT
 
