@@ -3,18 +3,22 @@ import {createHash} from 'node:crypto';
 import http from 'node:http';
 import fs from 'node:fs';
 import {handle} from './worker.mjs';
-const host='127.0.0.1',port=Number(process.env.PORT||4173);
+const portArg=process.argv.indexOf('--port');
+const host='127.0.0.1',port=Number(portArg>0?process.argv[portArg+1]:process.env.PORT||4173);
 const assets={};
-const types={html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',json:'application/json',svg:'image/svg+xml',mp4:'video/mp4',zip:'application/zip'};
+const types={html:'text/html; charset=utf-8',js:'text/javascript',mjs:'text/javascript',css:'text/css',json:'application/json',png:'image/png',svg:'image/svg+xml',mp4:'video/mp4',zip:'application/zip'};
 for(const entry of fs.readdirSync('dist',{withFileTypes:true})){
   const mime=types[entry.name.split('.').pop()];
   if(entry.isFile()&&mime)assets['/'+entry.name]=[mime,fs.readFileSync('dist/'+entry.name).toString('base64')];
 }
 const rows=new Map();
 const bucket={
- async put(k,data,meta={}){rows.set(k,{data,...meta});},
+ async put(k,data,meta={}){
+   if(meta.onlyIf&&(meta.onlyIf.etagDoesNotMatch==='*'?rows.has(k):meta.onlyIf.etagMatches!==rows.get(k)?.etag))return null;
+   const row={data,...meta,etag:crypto.randomUUID()};rows.set(k,row);return row;
+ },
  async head(k){return rows.get(k);},
- async get(k){const row=rows.get(k);return row&&{body:row.data,httpMetadata:row.httpMetadata,json:async()=>JSON.parse(row.data),text:async()=>row.data};},
+ async get(k){const row=rows.get(k);return row&&{etag:row.etag,body:row.data,httpMetadata:row.httpMetadata,json:async()=>JSON.parse(row.data),text:async()=>row.data};},
  async list({prefix}){return {objects:[...rows].filter(([k])=>k.startsWith(prefix)).map(([key,v])=>({key,customMetadata:v.customMetadata})),truncated:false};}
 };
 // A synthetic product makes the browser export flow usable without an extension in preview.

@@ -7,7 +7,7 @@ function campaignPage(){
  <section class="panel"><form id="launch-campaign"><label class="field"><span>Link sản phẩm Shopee Việt Nam</span><input name="url" required type="url" placeholder="https://shopee.vn/…"></label>
  <p class="muted" id="campaign-summary"></p>${button('Chạy quy trình','launch-campaign','primary','type="button" disabled')}</form></section>
  <details class="panel" style="margin-top:16px"><summary>Cấu hình kịch bản, video và kênh nhận</summary>
- <form id="campaign-profile"><label class="field"><span>Kịch bản</span><select name="script"><option value="template">Mẫu từ thông tin sản phẩm</option><option value="openai">OpenAI</option></select></label>
+ <form id="campaign-profile"><label class="field"><span>Kịch bản</span><select name="script"><option value="template">Mẫu từ thông tin sản phẩm</option><option value="openai">OpenAI API · tùy chọn</option></select></label>
  <label class="field"><span>Tạo video</span><select name="engine"><option value="local">Ảnh sản phẩm + FFmpeg</option><option value="muse">Muse Studio</option></select></label>
  ${voicePicker('Giọng đọc cho FFmpeg','none','Không lồng tiếng')}
  <label class="field"><span>Tài khoản Muse ưu tiên</span><select name="muse_account"><option value="">Chọn tài khoản</option>${integrationState.accounts.map(a=>`<option value="${esc(a.id)}">${esc(a.label)}</option>`).join('')}</select></label>
