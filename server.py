@@ -65,6 +65,7 @@ def init_db():
     with connection() as c:
         for name in ['projects', 'assets', 'jobs', 'schedules', 'voice_catalog']:
             c.execute(f'CREATE TABLE IF NOT EXISTS {name} (id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated TEXT NOT NULL)')
+        c.execute('CREATE TABLE IF NOT EXISTS archived_assets (id TEXT PRIMARY KEY)')
     for j in all_rows('jobs'):
         if j['status'] in ['queued', 'running']:
             for step in j.get('steps',{}).values():
@@ -420,7 +421,28 @@ def import_product(body: ProductURLRequest):
 
 @app.get('/api/assets')
 def assets():
-    return [public_asset(asset) for asset in all_rows('assets')]
+    with connection() as db:
+        archived = {row[0] for row in db.execute('SELECT id FROM archived_assets')}
+    return [{**public_asset(asset), 'archived': asset['id'] in archived}
+            for asset in all_rows('assets')]
+
+
+class AssetArchive(BaseModel):
+    archived: bool
+
+
+@app.post('/api/assets/{id}/archive')
+def set_asset_archive(id: uuid.UUID, change: AssetArchive):
+    asset_id = str(id)
+    with connection() as db:
+        if not db.execute('SELECT 1 FROM assets WHERE id=?', (asset_id,)).fetchone():
+            raise HTTPException(404, 'Không tìm thấy tài nguyên.')
+        if change.archived:
+            db.execute('INSERT OR IGNORE INTO archived_assets VALUES (?)', (asset_id,))
+        else:
+            db.execute('DELETE FROM archived_assets WHERE id=?', (asset_id,))
+    return {'id': asset_id, 'archived': change.archived}
+
 
 def public_asset(asset):
     """Use immutable output provenance for safe defaults; never rewrite storage."""
