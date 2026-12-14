@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Run from the approved Craftbyte release on the VPS.
+set -euo pipefail
+if [[ $EUID -ne 0 ]]; then
+    printf '%s\n' 'Run as VPS administrator.' >&2
+    exit 1
+fi
+
+engine_root=/opt/craftbyte-omnivoice
+engine_user=craftbyte-voice
+source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+exec 9>/run/lock/craftbyte-omnivoice-install.lock
+flock -n 9
+if [[ -f "$engine_root/ready" ]]; then
+    printf '%s\n' 'OmniVoice is already installed and passed its smoke test.'
+    exit 0
+fi
+command -v ffmpeg >/dev/null
+command -v ffprobe >/dev/null
+if ! id "$engine_user" >/dev/null 2>&1; then
+    useradd --system --home-dir "$engine_root" --shell /usr/sbin/nologin "$engine_user"
+fi
+install -d -m 0755 -o "$engine_user" -g "$engine_user" "$engine_root"
+install -m 0644 "$source_dir/omnivoice-run.py" "$engine_root/run.py"
+engine_python="$engine_root/venv/bin/python"
+
+as_engine() {
+    runuser -u "$engine_user" -- env HF_HOME="$engine_root/hf" HF_HUB_DISABLE_TELEMETRY=1 \
+        OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 LANG=C.UTF-8 "$@"
+}
+
+as_engine python3 -m venv "$engine_root/venv"
+as_engine "$engine_python" -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
+    torch==2.8.0 torchaudio==2.8.0
+as_engine "$engine_python" -m pip install --no-cache-dir omnivoice==0.2.1
+as_engine "$engine_python" -m pip check
+
+sample="$engine_root/test-vi.wav"
+sentence='Xin chào. Đây là bản thử giọng tiếng Việt của Craftbyte Studio.'
+# Warm the local model cache, then repeat with network access disabled.
+printf '%s' "$sentence" | systemd-run --quiet --wait --pipe --collect \
+    -p "User=$engine_user" -p MemoryMax=6G -p CPUQuota=200% -p RuntimeMaxSec=20min \
+    /usr/bin/env HF_HOME="$engine_root/hf" HF_HUB_DISABLE_TELEMETRY=1 LANG=C.UTF-8 \
+    OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 "$engine_python" "$engine_root/run.py" "$sample"
+printf '%s' "$sentence" | systemd-run --quiet --wait --pipe --collect \
+    -p "User=$engine_user" -p MemoryMax=6G -p CPUQuota=200% -p RuntimeMaxSec=10min \
+    -p PrivateNetwork=yes /usr/bin/env HF_HUB_OFFLINE=1 HF_HOME="$engine_root/hf" \
+    HF_HUB_DISABLE_TELEMETRY=1 LANG=C.UTF-8 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 \
+    "$engine_python" "$engine_root/run.py" "$sample"
+ffprobe -v error -show_entries stream=codec_name,sample_rate,duration -of compact "$sample"
+sample_peak=$(ffmpeg -hide_banner -i "$sample" -af volumedetect -f null - 2>&1 | awk '/max_volume/ {print $(NF-1)}')
+awk -v peak="$sample_peak" 'BEGIN {exit !(peak ~ /^-?[0-9]+(\.[0-9]+)?$/ && peak > -45)}'
+chmod -R a+rX "$engine_root"
+touch "$engine_root/ready"
+printf '%s\n' 'OMNIVOICE READY: Vietnamese inference passed offline.'

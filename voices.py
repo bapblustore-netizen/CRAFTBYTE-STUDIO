@@ -1,5 +1,10 @@
 """Vietnamese speech providers and the local ElevenLabs voice catalogue."""
+import asyncio
 import importlib.util
+from pathlib import Path
+import subprocess
+import tempfile
+import threading
 import os
 import re
 from typing import Annotated
@@ -9,8 +14,49 @@ import httpx
 from pydantic import Field
 
 VOICE_ID = r"[A-Za-z0-9_-]{1,128}"
-Voice = Annotated[str, Field(pattern=rf"^(none|vi-VN-(HoaiMy|NamMinh)Neural|elevenlabs:{VOICE_ID})$")]
+Voice = Annotated[str, Field(pattern=rf"^(none|vi-VN-(HoaiMy|NamMinh)Neural|omnivoice:vi|elevenlabs:{VOICE_ID})$")]
 BASE = "https://api.elevenlabs.io"
+OMNI_HOME = Path("/opt/craftbyte-omnivoice")
+OMNI_SLOT = threading.BoundedSemaphore(1)
+
+
+def omnivoice_ready():
+    return ((OMNI_HOME / "ready").is_file()
+            and os.access(OMNI_HOME / "venv/bin/python", os.X_OK)
+            and (OMNI_HOME / "run.py").is_file())
+
+
+def render_omnivoice(text, path):
+    check_voice("omnivoice:vi")
+    if not text.strip() or len(text) > 6000:
+        raise ValueError("OmniVoice hỗ trợ tối đa 6.000 ký tự mỗi lần xuất.")
+    if not OMNI_SLOT.acquire(blocking=False):
+        raise ValueError("OmniVoice đang xử lý giọng đọc khác. Thử lại khi tác vụ đó xong.")
+    try:
+        from media import ff
+        with tempfile.TemporaryDirectory(prefix="craftbyte-omni-") as folder:
+            wav = Path(folder) / "speech.wav"
+            try:
+                subprocess.run(
+                    [str(OMNI_HOME / "venv/bin/python"), str(OMNI_HOME / "run.py"), str(wav)],
+                    input=text, text=True, encoding="utf-8", timeout=600, check=True,
+                    env={"PATH": os.defpath, "LANG": "C.UTF-8", "HF_HUB_OFFLINE": "1",
+                         "HF_HUB_DISABLE_TELEMETRY": "1", "HF_HOME": str(OMNI_HOME / "hf"),
+                         "OMP_NUM_THREADS": "2", "MKL_NUM_THREADS": "2"},
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise ValueError("OmniVoice chạy quá 10 phút. Hãy chia lời đọc thành đoạn ngắn.") from exc
+            except (OSError, subprocess.CalledProcessError) as exc:
+                raise ValueError("OmniVoice không xuất được giọng. Kiểm tra model và tài nguyên VPS.") from exc
+            ff("-i", wav, "-c:a", "libmp3lame", "-b:a", "160k", path)
+    finally:
+        OMNI_SLOT.release()
+
+
+async def synthesize_omnivoice(text, path):
+    await asyncio.to_thread(render_omnivoice, text, path)
+
 
 def headers():
     key = os.getenv("ELEVENLABS_API_KEY", "").strip()
@@ -19,7 +65,10 @@ def headers():
     return {"xi-api-key": key}
 
 def check_voice(voice):
-    if voice.startswith("elevenlabs:"):
+    if voice == "omnivoice:vi":
+        if not omnivoice_ready():
+            raise ValueError("OmniVoice chưa được cài và kiểm tra trên VPS.")
+    elif voice.startswith("elevenlabs:"):
         headers()
     elif importlib.util.find_spec("edge_tts") is None:
         raise ValueError("Cài requirements-voice.txt để dùng giọng Edge TTS.")

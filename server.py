@@ -30,7 +30,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from integrations import gemini
-from voices import Voice, check_voice, fetch_catalog
+from voices import Voice, check_voice, fetch_catalog, omnivoice_ready
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 ROOT = Path(__file__).resolve().parent
@@ -287,7 +287,7 @@ def health():
                 openai_text=bool(os.getenv('OPENAI_API_KEY') and os.getenv('OPENAI_TEXT_MODEL')),
                 gemini_text=bool(os.getenv('GEMINI_API_KEY') and os.getenv('GEMINI_TEXT_MODEL')),
                 gemini_image=bool(os.getenv('GEMINI_API_KEY') and os.getenv('GEMINI_IMAGE_MODEL')),
-                edge_tts=importlib.util.find_spec('edge_tts') is not None)
+                edge_tts=importlib.util.find_spec('edge_tts') is not None, omnivoice=omnivoice_ready())
 
 class LyricBrief(BaseModel):
     idea: str = Field(min_length=1,max_length=500)
