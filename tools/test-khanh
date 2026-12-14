@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Compare two Vietnamese voice models using the installed CPU runtime.
+set -euo pipefail
+if [[ $EUID -ne 0 ]]; then
+    printf '%s\n' 'Run as VPS administrator.' >&2
+    exit 1
+fi
+
+engine=/opt/craftbyte-omnivoice
+voice_user=craftbyte-voice
+outputs=/var/lib/craftbyte-studio/outputs
+python="$engine/venv/bin/python"
+[[ -x "$python" && -f "$engine/ready" && -d "$outputs" ]]
+exec 9>/run/lock/craftbyte-omnivoice-ab.lock
+flock -n 9
+work=$(mktemp -d "$engine/ab.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+chown "$voice_user:$voice_user" "$work"
+
+cat > "$work/compare.py" <<'PY'
+import resource
+import sys
+import time
+
+from huggingface_hub import snapshot_download
+
+models = {
+    "khanh": ("kjanh/KhanhTTS-OmniVoice", "20d056b8ea5d8d578b4cbaf1f703012fa3798a84"),
+    "omni": ("k2-fsa/OmniVoice", None),
+}
+model_id, revision = models[sys.argv[1]]
+fetch_only = len(sys.argv) == 2
+path = snapshot_download(
+    model_id, revision=revision, local_files_only=not fetch_only,
+    allow_patterns=["*.safetensors", "*.json", "*.jinja", "README.md"],
+)
+if fetch_only:
+    print("KHANHTTS WEIGHTS CACHED", flush=True)
+    sys.exit(0)
+
+import soundfile
+import torch
+from omnivoice import OmniVoice
+
+torch.set_num_threads(2)
+torch.set_num_interop_threads(1)
+torch.manual_seed(714)
+start = time.perf_counter()
+model = OmniVoice.from_pretrained(
+    path, device_map="cpu", dtype=torch.float32, load_asr=False, use_safetensors=True
+)
+loaded = time.perf_counter()
+text = ("Tại Nineveh, vua Esarhaddon trị vì Assyria vào thế kỷ thứ bảy trước Công nguyên. "
+        "Năm 669 trước Công nguyên, Ashurbanipal lên ngôi.")
+with torch.inference_mode():
+    samples = model.generate(
+        text=text, language="vi", instruct="male, low pitch", num_step=16,
+    )[0]
+finished = time.perf_counter()
+soundfile.write(sys.argv[2], samples, model.sampling_rate)
+print(
+    f"{sys.argv[1]} load_s={loaded-start:.1f} render_s={finished-loaded:.1f} "
+    f"audio_s={len(samples)/model.sampling_rate:.2f} "
+    f"rss_mib={resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024:.0f}",
+    flush=True,
+)
+PY
+
+run_limited() {
+    local network=$1
+    shift
+    systemd-run --quiet --wait --pipe --collect \
+        -p "User=$voice_user" -p MemoryMax=6G -p CPUQuota=200% -p Nice=8 \
+        -p RuntimeMaxSec=15min -p "PrivateNetwork=$network" \
+        /usr/bin/env HF_HUB_OFFLINE="$network" HF_HOME="$engine/hf" \
+        HF_HUB_DISABLE_TELEMETRY=1 LANG=C.UTF-8 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 \
+        "$python" "$work/compare.py" "$@"
+}
+
+run_limited false khanh
+for model in omni khanh; do
+    run_limited true "$model" "$work/$model.wav"
+    peak=$(ffmpeg -hide_banner -i "$work/$model.wav" -af volumedetect -f null - 2>&1 |
+        awk '/max_volume/ {print $(NF-1)}')
+    awk -v peak="$peak" 'BEGIN {exit !(peak ~ /^-?[0-9]+(\.[0-9]+)?$/ && peak > -45)}'
+    ffmpeg -v error -i "$work/$model.wav" -c:a libmp3lame -b:a 160k "$work/$model.mp3"
+done
+
+result=$(mktemp -d "$outputs/voice-ab.XXXXXXXX")
+chmod 0755 "$result"
+install -m 0644 "$work/omni.mp3" "$work/khanh.mp3" "$result/"
+printf 'A/B READY /media/outputs/%s/\n' "${result##*/}"
