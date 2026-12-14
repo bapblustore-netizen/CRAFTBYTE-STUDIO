@@ -4,9 +4,16 @@ function voiceOptions(selected, silentLabel) {
     {value:'vi-VN-NamMinhNeural',name:'Nam Minh · Edge'},
     ...(health.voices || []).map(v => ({value:v.value, name:v.name+' · ElevenLabs'}))
   ];
-  if (health.omnivoice || selected === 'omnivoice:vi') {
-    voices.unshift({value:'omnivoice:vi',name:health.omnivoice?'OmniVoice · Tiếng Việt · Local':'OmniVoice · Chưa sẵn sàng'});
-  }
+  const omniVoices = [
+    {value:'omnivoice:vi', language:'Tiếng Việt'},
+    {value:'omnivoice:en', language:'Tiếng Anh'},
+    {value:'omnivoice:zh', language:'Tiếng Trung (Quan thoại)'}
+  ];
+  voices.unshift(...omniVoices
+    .filter(({value}) => health.omnivoice || selected === value)
+    .map(({value, language}) => ({
+      value, name:'OmniVoice · '+language+(health.omnivoice?' · Local':' · Chưa sẵn sàng')
+    })));
   if (health.khanhtts || selected === 'omnivoice:khanh') {
     voices.push({value:'omnivoice:khanh', name:health.khanhtts
       ? 'KhanhTTS · Tiếng Việt · Local (thử nghiệm)' : 'KhanhTTS · Chưa sẵn sàng'});

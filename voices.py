@@ -1,4 +1,4 @@
-"""Vietnamese speech providers and the local ElevenLabs voice catalogue."""
+"""Speech providers and the local ElevenLabs voice catalogue."""
 import asyncio
 import importlib.util
 from pathlib import Path
@@ -14,7 +14,9 @@ import httpx
 from pydantic import Field
 
 VOICE_ID = r"[A-Za-z0-9_-]{1,128}"
-Voice = Annotated[str, Field(pattern=rf"^(none|vi-VN-(HoaiMy|NamMinh)Neural|omnivoice:vi|omnivoice:khanh|elevenlabs:{VOICE_ID})$")]
+Voice = Annotated[str, Field(pattern=rf"^(none|vi-VN-(HoaiMy|NamMinh)Neural|omnivoice:(vi|en|zh|khanh)|elevenlabs:{VOICE_ID})$")]
+OMNI_LANGUAGES = {"omnivoice:en": "en", "omnivoice:zh": "zh"}
+OMNI_VOICES = {"omnivoice:vi", "omnivoice:khanh", *OMNI_LANGUAGES}
 BASE = "https://api.elevenlabs.io"
 OMNI_HOME = Path("/opt/craftbyte-omnivoice")
 OMNI_SLOT = threading.BoundedSemaphore(1)
@@ -45,6 +47,9 @@ def render_omnivoice(text, path, voice="omnivoice:vi"):
     if voice == "omnivoice:khanh":
         runner = OMNI_RUNNER
         model_args = [str(khanhtts_checkpoint())]
+    elif voice in OMNI_LANGUAGES:
+        runner = OMNI_RUNNER
+        model_args = ["--language", OMNI_LANGUAGES[voice]]
     else:
         runner = OMNI_HOME / "run.py"
         model_args = []
@@ -88,7 +93,7 @@ def check_voice(voice):
     if voice == "omnivoice:khanh":
         if not khanhtts_ready():
             raise ValueError("Checkpoint KhanhTTS chưa sẵn sàng trên VPS.")
-    elif voice == "omnivoice:vi":
+    elif voice in OMNI_VOICES:
         if not omnivoice_ready():
             raise ValueError("OmniVoice chưa được cài và kiểm tra trên VPS.")
     elif voice.startswith("elevenlabs:"):

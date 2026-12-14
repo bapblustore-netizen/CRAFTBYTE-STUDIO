@@ -126,8 +126,8 @@ def subtitles(scenes,out):
     out.write_text('\n'.join(blocks),encoding='utf8')
 
 async def speak(text,voice,path):
-    if voice in {"omnivoice:vi", "omnivoice:khanh"}:
-        from voices import synthesize_omnivoice
+    from voices import OMNI_VOICES, synthesize_omnivoice
+    if voice in OMNI_VOICES:
         return await synthesize_omnivoice(text, path, voice)
     if voice.startswith("elevenlabs:"):
         from voices import synthesize_eleven

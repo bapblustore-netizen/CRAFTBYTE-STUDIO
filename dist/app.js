@@ -86,7 +86,7 @@ function importedProject(value) {
  const text=(key,fallback,max)=>{const v=p[key]??fallback;if(typeof v!=='string'||v.length>max)throw new Error('Thông tin '+key+' không hợp lệ.');return v;};
  const next={...makeDraft(p.studio),title:text('title','Dự án nhập',150),fields:Object.fromEntries(fields),brand:text('brand',prefs.brand,60),style:text('style','minimal',60),voice:text('voice','none',140)};
  if(!next.title.trim())throw new Error('Dự án cần có tên.');
- if(!/^(none|vi-VN-(HoaiMy|NamMinh)Neural|omnivoice:vi|omnivoice:khanh|elevenlabs:[A-Za-z0-9_-]{1,128})$/.test(next.voice))throw new Error('Giọng đọc trong dự án không hợp lệ.');
+ if(!/^(none|vi-VN-(HoaiMy|NamMinh)Neural|omnivoice:(vi|en|zh|khanh)|elevenlabs:[A-Za-z0-9_-]{1,128})$/.test(next.voice))throw new Error('Giọng đọc trong dự án không hợp lệ.');
  next.ratio=p.ratio??'9:16';next.accent=p.accent??prefs.accent;
  if(!['9:16','16:9','1:1'].includes(next.ratio)||!/^#[0-9a-fA-F]{6}$/.test(next.accent))throw new Error('Tỉ lệ hoặc màu của dự án không hợp lệ.');
  if(p.scenes.length>20)throw new Error('Dự án có quá 20 cảnh.');
