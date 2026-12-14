@@ -7,6 +7,10 @@ function voiceOptions(selected, silentLabel) {
   if (health.omnivoice || selected === 'omnivoice:vi') {
     voices.unshift({value:'omnivoice:vi',name:health.omnivoice?'OmniVoice · Tiếng Việt · Local':'OmniVoice · Chưa sẵn sàng'});
   }
+  if (health.khanhtts || selected === 'omnivoice:khanh') {
+    voices.push({value:'omnivoice:khanh', name:health.khanhtts
+      ? 'KhanhTTS · Tiếng Việt · Local (thử nghiệm)' : 'KhanhTTS · Chưa sẵn sàng'});
+  }
   if (silentLabel) voices.unshift({value:'none',name:silentLabel});
   if (selected?.startsWith('elevenlabs:') && !voices.some(v=>v.value === selected)) {
     voices.push({value:selected,name:'ElevenLabs · '+selected.slice(10)+' (đã lưu)'});

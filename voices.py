@@ -14,10 +14,24 @@ import httpx
 from pydantic import Field
 
 VOICE_ID = r"[A-Za-z0-9_-]{1,128}"
-Voice = Annotated[str, Field(pattern=rf"^(none|vi-VN-(HoaiMy|NamMinh)Neural|omnivoice:vi|elevenlabs:{VOICE_ID})$")]
+Voice = Annotated[str, Field(pattern=rf"^(none|vi-VN-(HoaiMy|NamMinh)Neural|omnivoice:vi|omnivoice:khanh|elevenlabs:{VOICE_ID})$")]
 BASE = "https://api.elevenlabs.io"
 OMNI_HOME = Path("/opt/craftbyte-omnivoice")
 OMNI_SLOT = threading.BoundedSemaphore(1)
+KHANH_REVISION = "20d056b8ea5d8d578b4cbaf1f703012fa3798a84"
+OMNI_RUNNER = Path(__file__).resolve().parent / "tools/omnivoice-run.py"
+
+
+def khanhtts_checkpoint():
+    return OMNI_HOME / "hf/hub/models--kjanh--KhanhTTS-OmniVoice/snapshots" / KHANH_REVISION
+
+
+def khanhtts_ready():
+    checkpoint = khanhtts_checkpoint()
+    return (omnivoice_ready() and OMNI_RUNNER.is_file()
+            and all((checkpoint / name).is_file()
+                    for name in ("config.json", "tokenizer.json", "model.safetensors")))
+
 
 
 def omnivoice_ready():
@@ -26,8 +40,14 @@ def omnivoice_ready():
             and (OMNI_HOME / "run.py").is_file())
 
 
-def render_omnivoice(text, path):
-    check_voice("omnivoice:vi")
+def render_omnivoice(text, path, voice="omnivoice:vi"):
+    check_voice(voice)
+    if voice == "omnivoice:khanh":
+        runner = OMNI_RUNNER
+        model_args = [str(khanhtts_checkpoint())]
+    else:
+        runner = OMNI_HOME / "run.py"
+        model_args = []
     if not text.strip() or len(text) > 6000:
         raise ValueError("OmniVoice hỗ trợ tối đa 6.000 ký tự mỗi lần xuất.")
     if not OMNI_SLOT.acquire(blocking=False):
@@ -38,7 +58,7 @@ def render_omnivoice(text, path):
             wav = Path(folder) / "speech.wav"
             try:
                 subprocess.run(
-                    [str(OMNI_HOME / "venv/bin/python"), str(OMNI_HOME / "run.py"), str(wav)],
+                    [str(OMNI_HOME / "venv/bin/python"), str(runner), str(wav), *model_args],
                     input=text, text=True, encoding="utf-8", timeout=600, check=True,
                     env={"PATH": os.defpath, "LANG": "C.UTF-8", "HF_HUB_OFFLINE": "1",
                          "HF_HUB_DISABLE_TELEMETRY": "1", "HF_HOME": str(OMNI_HOME / "hf"),
@@ -54,8 +74,8 @@ def render_omnivoice(text, path):
         OMNI_SLOT.release()
 
 
-async def synthesize_omnivoice(text, path):
-    await asyncio.to_thread(render_omnivoice, text, path)
+async def synthesize_omnivoice(text, path, voice="omnivoice:vi"):
+    await asyncio.to_thread(render_omnivoice, text, path, voice)
 
 
 def headers():
@@ -65,7 +85,10 @@ def headers():
     return {"xi-api-key": key}
 
 def check_voice(voice):
-    if voice == "omnivoice:vi":
+    if voice == "omnivoice:khanh":
+        if not khanhtts_ready():
+            raise ValueError("Checkpoint KhanhTTS chưa sẵn sàng trên VPS.")
+    elif voice == "omnivoice:vi":
         if not omnivoice_ready():
             raise ValueError("OmniVoice chưa được cài và kiểm tra trên VPS.")
     elif voice.startswith("elevenlabs:"):

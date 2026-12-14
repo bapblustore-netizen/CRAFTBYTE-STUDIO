@@ -1,4 +1,4 @@
-"""Run the official OmniVoice CPU model in its dedicated environment."""
+"""Run OmniVoice or a local compatible checkpoint in the CPU environment."""
 import sys
 
 import soundfile
@@ -13,8 +13,10 @@ def main():
     torch.set_num_threads(2)
     torch.set_num_interop_threads(1)
     torch.manual_seed(714)
+    checkpoint = sys.argv[2] if len(sys.argv) == 3 else "k2-fsa/OmniVoice"
     model = OmniVoice.from_pretrained(
-        "k2-fsa/OmniVoice", device_map="cpu", dtype=torch.float32, load_asr=False
+        checkpoint, device_map="cpu", dtype=torch.float32, load_asr=False,
+        use_safetensors=True,
     )
     with torch.inference_mode():
         waveform = model.generate(
