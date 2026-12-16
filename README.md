@@ -211,3 +211,9 @@ Mở `#story` trên Studio có máy chủ. Dùng bảng màu, chọn hình nền
 - Bản cài đặt chứa mã gốc [Explainer Video](https://github.com/doorlessai/explainer-video/tree/ed9397ac0e5b65c9c1f586845cf77d11e664e83c), Three.js, Playwright Core, Node và Canvas. Studio dùng lớp ExplainerStage đã bổ sung 4:5, lớp vẽ ảnh tĩnh và 132 bảng màu. 132 phim demo không tự chuyển thành 132 bố cục ảnh. Bản này không cài trình duyệt hoặc bộ giọng đọc cho video. Bản quyền MIT và ghi công đặt tại `dist/story/engine/LICENSE`.
 - Các bản nháp, ảnh và tệp tải nằm dưới `CRAFTBYTE_DATA_DIR/stories`. Tạo lại cùng dữ liệu trả về cùng mã. Thay đổi tạo phiên bản mới. Giữ bảo vệ bằng tài khoản Studio ở reverse proxy cho mọi đường dẫn trừ MCP hiện có.
 - Trên `/mcp`, khóa đọc và sửa có `list_story_styles` và `get_story`. Chỉ khóa sửa có `create_story_draft` và `render_story`. Truyền `id` từ bản nháp tới lệnh xuất. Tải kết quả qua giao diện đã đăng nhập. Không gửi ảnh lớn trong MCP. Thêm ảnh bằng giao diện rồi lưu lại. Các thao tác này không đăng lên mạng xã hội.
+
+### Xóa và khôi phục dự án
+
+Trong **Dự án của tôi**, chọn **Xóa dự án** rồi xác nhận. Mở **Thùng rác dự án** để xem giờ hết hạn hoặc khôi phục bản nháp và các tệp xuất. Mỗi phiên bản Story Studio có mã riêng và được xử lý độc lập. Tác vụ đang chạy hoặc bài đăng liên quan đang chờ xử lý phải hoàn tất hoặc được hủy trước.
+
+Máy chủ lưu thời điểm xóa trong SQLite. Thời hạn khôi phục là 360 giờ, tính từ lần xóa đầu tiên. Sau hạn này, dịch vụ dọn bản nháp, lịch nội bộ, dữ liệu tác vụ và thư mục xuất riêng. Dịch vụ kiểm tra khi khởi động và mỗi phút, tự thử lại nếu tệp đang bận. Tài nguyên đã lưu vào thư viện, tệp dùng chung, lịch sử phân phối, bản sao lưu hệ thống và nội dung đã đăng trên nền tảng khác được giữ riêng. Thao tác xóa và khôi phục chỉ có trên giao diện máy chủ đã kết nối.

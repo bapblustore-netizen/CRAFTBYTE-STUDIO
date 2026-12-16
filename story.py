@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import tempfile
 import threading
+import project_trash
 import time
 from typing import Literal
 from zipfile import ZipFile, ZIP_STORED
@@ -21,7 +22,7 @@ from deployment_gate import work_slot
 STYLES = json.loads((Path(__file__).parent / 'dist/story/styles.json').read_text())
 KEYS = {s['id'] for s in STYLES}
 MAX = 10*1024*1024
-lock = threading.Lock()
+lock = threading.RLock()
 install_lock = threading.Lock()
 status = {'installing':False, 'detail':''}
 log = logging.getLogger(__name__)
@@ -126,6 +127,9 @@ def install(server):
     def folder(key):
         if not re.fullmatch('[0-9a-f]{32}',key) or not (root/key/'draft.json').is_file():
             raise HTTPException(404,'Không tìm thấy bản nháp')
+        with server.connection() as db:
+            if project_trash.hidden(db,key):
+                raise HTTPException(404,'Không tìm thấy bản nháp')
         return root/key
 
     def summary(key):
@@ -134,10 +138,16 @@ def install(server):
                 'url':'https://studio.craftbyte.asia/#story/'+key}
 
     def save(draft):
+        with lock:
+            return save_draft(draft)
+
+    def save_draft(draft):
         raw=draft.model_dump_json().encode()
         if len(raw)>MAX:
             raise HTTPException(413,'Tổng dung lượng tối đa 10 MB')
         key=hashlib.sha256(raw).hexdigest()[:32]
+        with server.connection() as db:
+            project_trash.require_active(db,key)
         root.mkdir(exist_ok=True)
         if not (root/key).is_dir():
             with tempfile.TemporaryDirectory(dir=root) as tmp:
@@ -205,7 +215,10 @@ def install(server):
 
     @app.get('/api/story/drafts')
     def drafts():
-        return [summary(p.parent.name) for p in sorted(root.glob('*/info.json'),key=lambda p:p.stat().st_mtime,reverse=True)[:100]]
+        with lock, server.connection() as db:
+            hidden = {r[0] for r in db.execute("SELECT id FROM project_trash WHERE kind='story'")}
+            items = sorted(root.glob('*/info.json'),key=lambda p:p.stat().st_mtime,reverse=True)
+            return [summary(p.parent.name) for p in items if p.parent.name not in hidden]
 
     @app.post('/api/story/drafts')
     async def save_http(request: Request):

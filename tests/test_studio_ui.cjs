@@ -232,5 +232,32 @@ context.messages=[];
  assert.equal(run('local'),false);assert.equal(run('startupUnavailable'),false);assert(!fetches.includes('/api/health'));
  assert.equal(nodes['#mode-badge'].textContent,'BẢN XEM THỬ');
  assert.equal(fs.readFileSync('dist/app.js','utf8').split('&&!window.CRAFTBYTE_LOCAL').length-1,1,'deployment HOST_RULES needle must remain unique');
+ // Soft-delete and restore go through the VPS. Cancelling must not write anything.
+ nodes['#project-search']=node({value:''});
+ nodes['#project-results']=node();
+ nodes['#project-recovery']=node({isConnected:true});
+ const trashCalls=[];
+ context.confirm=()=>false;
+ context.api=async(path,method,body)=>{
+   if(path==='/story/drafts')return [{id:'a'.repeat(32),title:'Tấm gương',count:7,ratio:'4:5',created:new Date().toISOString()}];
+   if(path==='/project-trash')return [{id:'trashed',title:'<script>',deleted_at:10,purge_at:1296010,expired:false}];
+   trashCalls.push({path,method,body:plain(body)});
+   return {purge_at:1296010};
+ };
+ run("current='library';local=true;projects=[{id:'test-id',title:'Gốc',studio:'product',revision:'test-revision'}];draft=projects[0];reloadData=async()=>{};render=async()=>{};");
+ await run("loadProjectTrash()");
+ assert.equal((nodes['#project-results'].innerHTML.match(/data-action="trash-project"/g)||[]).length,2);
+ assert(nodes['#project-recovery'].innerHTML.includes('&lt;script&gt;'));
+ assert(nodes['#project-recovery'].innerHTML.includes('15 ngày'));
+ await run("actions['trash-project']({dataset:{project:'test-id'}})");
+ assert.equal(trashCalls.length,0);
+ context.confirm=question=>question.includes('15 ngày')&&question.includes('Gốc');
+ await run("actions['trash-project']({dataset:{project:'test-id'}})");
+ assert.equal(run('draft'),null);
+ await run("actions['restore-project']({dataset:{project:'trashed'}})");
+ assert.deepEqual(trashCalls,[
+   {path:'/projects/test-id/trash',method:'POST',body:{revision:'test-revision'}},
+   {path:'/projects/trashed/restore',method:'POST',body:{}}
+ ]);
  console.log('Studio UI regressions passed: new project/import, busy state, captions, save/AI races with recovery, backend retry vs preview, Flow planning, mobile navigation.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

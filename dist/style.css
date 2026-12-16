@@ -103,3 +103,11 @@ button:disabled:not([aria-busy=true]){cursor:not-allowed}
 .mv-form select{max-width:100%;text-overflow:ellipsis}
 .mv-form:not([data-mode=track]) .mv-track,.mv-form:not([data-mode=fal]) .mv-fal,.mv-form:not([data-mode=local]) .mv-local,.mv-form[data-mode=fal] .mv-video,.mv-form[data-mode=track] .mv-time{display:none}
 @media(max-width:1100px){.mv-form{grid-template-columns:minmax(0,1fr)}}
+
+#project-recovery:not(:empty){margin:1rem 0}
+#project-recovery summary{cursor:pointer;font-weight:650}
+#project-results .project-list+.project-list{margin-top:12px}
+#project-results .project-row,#project-recovery .project-row{flex-wrap:wrap}
+#project-results .project-info,#project-recovery .project-info{min-width:min(235px,100%);overflow-wrap:anywhere}
+.btn.trash-project{color:#ffafa8}
+.btn.trash-project:hover{border-color:#e9857d;background:#3d2224}

@@ -142,6 +142,7 @@ def new_music(server, a):
     project.update(updated=server.now(),revision_required=True)
     with server.connection() as db:
         db.execute('BEGIN IMMEDIATE')
+        server.project_trash.require_active(db, str(key))
         prior = db.execute('SELECT payload FROM projects WHERE id=?',(str(key),)).fetchone()
         if prior:
             project = json.loads(prior[0])

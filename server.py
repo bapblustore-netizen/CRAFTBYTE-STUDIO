@@ -2,6 +2,7 @@
 from __future__ import annotations
 import ai_settings
 import studio_mcp
+import project_trash
 from deployment_gate import work_slot
 import base64
 import hashlib
@@ -63,6 +64,7 @@ def connection():
 def init_db():
     studio_mcp.init(connection)
     with connection() as c:
+        project_trash.init(c)
         for name in ['projects', 'assets', 'jobs', 'schedules', 'voice_catalog']:
             c.execute(f'CREATE TABLE IF NOT EXISTS {name} (id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated TEXT NOT NULL)')
         c.execute('CREATE TABLE IF NOT EXISTS archived_assets (id TEXT PRIMARY KEY)')
@@ -76,6 +78,9 @@ def init_db():
 def put(table, obj):
     # Table names are hard-coded internally, never supplied by API clients.
     with connection() as c:
+        if table in ('jobs','muse_jobs','schedules','imports','campaigns') and obj.get('project_id'):
+            c.execute('BEGIN IMMEDIATE')
+            project_trash.require_active(c, obj['project_id'])
         c.execute(f'INSERT INTO {table} VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated=excluded.updated',
                   (obj['id'], json.dumps(obj, ensure_ascii=False), now()))
     return obj
@@ -89,7 +94,11 @@ def get(table, id):
 
 def all_rows(table):
     with connection() as c:
-        return [json.loads(r[0]) for r in c.execute(f'SELECT payload FROM {table} ORDER BY updated DESC')]
+        rows = [json.loads(r[0]) for r in c.execute(f'SELECT payload FROM {table} ORDER BY updated DESC')]
+        if table in ('jobs','muse_jobs','schedules'):
+            hidden = {r[0] for r in c.execute('SELECT id FROM project_trash')}
+            rows = [j for j in rows if j.get('project_id') not in hidden]
+        return rows
 
 class Scene(BaseModel):
     title: str = Field(default='', max_length=90)
@@ -191,10 +200,15 @@ async def lifespan(app):
     ai_settings.load(DATA)
     CAMPAIGNS.init()
     AUTOMATION.start()
-    yield
-    AUTOMATION.close()
-    CAMPAIGNS.pool.shutdown(wait=True)
-    POOL.shutdown(wait=True)
+    stop, cleaner = project_trash.start(sys.modules[__name__])
+    try:
+        yield
+    finally:
+        stop.set()
+        cleaner.join(timeout=5)
+        AUTOMATION.close()
+        CAMPAIGNS.pool.shutdown(wait=True)
+        POOL.shutdown(wait=True)
 
 app = FastAPI(title='craftbyte Studio Local API', version='0.5.0', lifespan=lifespan)
 
@@ -338,6 +352,9 @@ def save_project(p: Project):
     with connection() as c:
         c.execute('BEGIN IMMEDIATE')
         row = c.execute('SELECT payload FROM projects WHERE id=?', (str(p.id),)).fetchone()
+        project_trash.require_active(c, str(p.id))
+        if not row and p.revision is not None:
+            raise HTTPException(409, 'Dự án gốc không còn. Hãy tải lại danh sách dự án.')
         if row:
             prior_project = json.loads(row[0])
             check_project_revision(prior_project, p.revision)
@@ -1019,6 +1036,7 @@ def source_download():
     return FileResponse(target,filename='craftbyte-studio-source.zip')
 
 studio_mcp.install(sys.modules[__name__])
+project_trash.install(sys.modules[__name__])
 
 class FrontendStaticFiles(StaticFiles):
     async def get_response(self, path, scope):
