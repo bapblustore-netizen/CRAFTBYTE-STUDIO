@@ -203,3 +203,11 @@ VPS kiểm tra nhánh `game-workflow` mỗi hai phút. Các lần push liên ti�
 Kiểm tra lịch bằng `systemctl list-timers craftbyte-autodeploy.timer`, xem lịch sử bằng `journalctl -u craftbyte-autodeploy.service` và xem bản đang phục vụ bằng `readlink -f /opt/craftbyte-releases/current`. Để tạm dừng các lượt kế tiếp, dùng `systemctl disable --now craftbyte-autodeploy.timer`. Bật lại bằng `systemctl enable --now craftbyte-autodeploy.timer`.
 
 Bản lỗi kiểm thử hoặc khởi động được đánh dấu theo commit. Khi khởi động bản mới thất bại trong lúc chuyển bản, VPS khôi phục cơ sở dữ liệu từ bản sao ngay trước đó và khởi động lại phiên bản trước. Push bản sửa để VPS thử lại. Các thay đổi thư viện Python hoặc quy tắc tên miền cần người quản trị rà soát trước khi triển khai. Trình cập nhật trên VPS được cài từ một commit đã duyệt và giữ độc lập với mã ứng dụng.
+
+### Story Studio · Explainer Video
+
+Mở `#story` trên Studio có máy chủ. Dùng bảng màu, chọn hình nền, kiểm tra từng thẻ và lưu phiên bản riêng. Mục **Cài Explainer trên VPS** chỉ dành cho chủ Studio, cài một lần trên Linux x86_64 vào thư mục dữ liệu riêng. Không mở thêm cổng. Quá trình tải cần GitHub và npm. Chỉ báo sẵn sàng sau khi bộ xuất vẽ được một ảnh thử. Chọn **Xuất bộ ảnh** để lấy ZIP gồm JPEG 1080×1350 hoặc 1080×1920 và bản chữ. Phần xem trước và tải một thẻ trên trình duyệt hoạt động độc lập.
+
+- Bản cài đặt chứa mã gốc [Explainer Video](https://github.com/doorlessai/explainer-video/tree/ed9397ac0e5b65c9c1f586845cf77d11e664e83c), Three.js, Playwright Core, Node và Canvas. Studio dùng lớp ExplainerStage đã bổ sung 4:5, lớp vẽ ảnh tĩnh và 132 bảng màu. 132 phim demo không tự chuyển thành 132 bố cục ảnh. Bản này không cài trình duyệt hoặc bộ giọng đọc cho video. Bản quyền MIT và ghi công đặt tại `dist/story/engine/LICENSE`.
+- Các bản nháp, ảnh và tệp tải nằm dưới `CRAFTBYTE_DATA_DIR/stories`. Tạo lại cùng dữ liệu trả về cùng mã. Thay đổi tạo phiên bản mới. Giữ bảo vệ bằng tài khoản Studio ở reverse proxy cho mọi đường dẫn trừ MCP hiện có.
+- Trên `/mcp`, khóa đọc và sửa có `list_story_styles` và `get_story`. Chỉ khóa sửa có `create_story_draft` và `render_story`. Truyền `id` từ bản nháp tới lệnh xuất. Tải kết quả qua giao diện đã đăng nhập. Không gửi ảnh lớn trong MCP. Thêm ảnh bằng giao diện rồi lưu lại. Các thao tác này không đăng lên mạng xã hội.

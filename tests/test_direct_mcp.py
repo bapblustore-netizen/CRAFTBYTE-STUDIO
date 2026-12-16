@@ -65,8 +65,8 @@ class TestDirectMCP(unittest.TestCase):
     def test_scoped_access(self):
         read=self.grant('read')
         edit=self.grant('edit')
-        self.assertEqual(len(self.rpc(token=read).json()['result']['tools']),7)
-        self.assertEqual(len(self.rpc(token=edit).json()['result']['tools']),9)
+        self.assertEqual(len(self.rpc(token=read).json()['result']['tools']),9)
+        self.assertEqual(len(self.rpc(token=edit).json()['result']['tools']),13)
         self.assertIn('error',self.call('create_music_draft',read))
         data=lambda tool,key,**kw: json.loads(self.call(tool,key,**kw)['result']['content'][0]['text'])
         with patch('music_cloud.render_music',side_effect=AssertionError('No provider')):

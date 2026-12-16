@@ -176,6 +176,10 @@ def install(server):
         'save_project_script': ('Thay cảnh đã duyệt với expected_revision từ get_project. Giữ image_id đúng từng cảnh.',edit_script,save),
         'create_music_draft': ('Lưu bản nháp mới, không chạy fal.ai. Dùng lại request_id khi thử lại.',NewMusic,lambda a:new_music(server,a)),
     }
+    import story
+    story_read, story_edit = story.install(server)
+    read.update(story_read)
+    edit.update(story_edit)
     sets = {'public':public,'read':{**public,**read},'edit':{**public,**read,**edit}}
     specs = {n:{'name':n,'description':doc,'inputSchema':model.model_json_schema(),
                 'annotations':{'readOnlyHint':n not in edit,'destructiveHint':n=='save_project_script',
