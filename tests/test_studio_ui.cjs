@@ -246,6 +246,7 @@ context.messages=[];
  };
  run("current='library';local=true;projects=[{id:'test-id',title:'Gốc',studio:'product',revision:'test-revision'}];draft=projects[0];reloadData=async()=>{};render=async()=>{};");
  await run("loadProjectTrash()");
+ assert.equal(run('projectCount()'),2);
  assert.equal((nodes['#project-results'].innerHTML.match(/data-action="trash-project"/g)||[]).length,2);
  assert(nodes['#project-recovery'].innerHTML.includes('&lt;script&gt;'));
  assert(nodes['#project-recovery'].innerHTML.includes('15 ngày'));

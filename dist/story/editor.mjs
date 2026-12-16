@@ -35,7 +35,7 @@ async function resize(file){
   cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);im.close();
   return cv.toDataURL('image/jpeg',.89);
 }
-export async function openEditor(host,key){
+export async function openEditor(host,key,onDrafts=()=>{}){
   host.innerHTML=`
     <div class="st-header"><div><span class="st-over">CRAFTBYTE &nbsp; / &nbsp; EXPLAINER VIDEO</span>
     <h1>Story Studio</h1></div><div class="st-actions">
@@ -43,7 +43,7 @@ export async function openEditor(host,key){
     <button class="btn primary" id="st-export">Xuất bộ ảnh</button></div></div>
     <div class="st-bar"><select id="st-library" aria-label="Bản nháp đã lưu"></select>
     <span id="st-engine"></span><button class="btn small" id="st-install" hidden>Cài Explainer trên VPS</button></div>
-    <div class="st-msg" aria-live="polite"><span id="st-status"></span><a class="btn primary" id="st-download" hidden>Tải bộ ảnh ZIP</a></div>
+    <div class="st-msg" aria-live="polite"><span id="st-status"></span><a class="btn small" id="st-proof" target="_blank" rel="noopener" hidden>Xem JPG trên VPS</a><a class="btn primary" id="st-download" hidden>Tải bộ ảnh ZIP</a></div>
     <div class="st-work">
      <div class="st-panel st-preview"><div class="st-bar"><span id="st-pos"></span><select id="st-ratio" aria-label="Tỷ lệ ảnh"><option value="4:5">4:5 · Bài đăng</option><option value="9:16">9:16 · Ảnh dọc</option></select></div>
       <canvas id="st-canvas" aria-label="Xem trước ảnh"></canvas>
@@ -72,8 +72,16 @@ export async function openEditor(host,key){
   const fields=[...host.querySelectorAll('[data-field]')];
   const cv=$('canvas'),stage=new Poster({container:cv,capture:true,duration:10});
   const buttons=(obj)=>{for(const [id,action] of Object.entries(obj))$(id).onclick=run(action)};
-  function invalidate(){dirty=true;version++;$('download').hidden=true;show('Đang chỉnh sửa · chưa lưu')}
+  let proofs=[];
+  function proof(){
+    const url=proofs[idx];
+    $('proof').hidden=!url;
+    if(url)$('proof').href=url;
+    else $('proof').removeAttribute('href');
+  }
+  function invalidate(){dirty=true;version++;link({});show('Đang chỉnh sửa · chưa lưu')}
   async function preview(){
+    proof();
     const request=++seq;
     const card=book.cards[idx];
     $('clear').hidden=!card.image;
@@ -99,11 +107,17 @@ export async function openEditor(host,key){
     preview().catch(err=>show(err.message))
   }
   function changed(){invalidate();fill()}
-  function link(info){$('download').hidden=!info.archive;if(info.archive)$('download').href=info.archive}
+  function link(info){
+    proofs=info.images||[];proof();
+    $('download').hidden=!info.archive;
+    if(info.archive)$('download').href=info.archive;
+    else $('download').removeAttribute('href');
+  }
   function reset(data){book=data;idx=0;version++;dirty=false;fill()}
   const canReplace=()=>!dirty||confirm('Mở bản khác và bỏ các chỉnh sửa chưa lưu?');
   async function library(selected){
     const items=await get('drafts');
+    if(host.isConnected)onDrafts(items);
     $('library').replaceChildren(new Option('Bản nháp mới',''),...items.map(o=>new Option(o.title+' · '+o.ratio+' · '+new Date(o.created).toLocaleString('vi-VN'),o.id)));
     $('library').value=selected||''
   }
