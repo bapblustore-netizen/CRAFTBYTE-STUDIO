@@ -102,7 +102,8 @@ class Trash(unittest.TestCase):
         k = self.c.post('/api/story/drafts',json=content).json()['id']
         url = '/api/projects/'+k
         path = server.DATA/'stories'/k
-        archive = path/'ready'/'photos.zip'
+        from story import PRINT_DIR
+        archive = path/PRINT_DIR/'photos.zip'
         archive.parent.mkdir()
         archive.write_bytes(b'example')
         self.assertEqual(self.c.post(url+'/trash',json={}).status_code,200)

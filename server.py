@@ -1042,7 +1042,7 @@ class FrontendStaticFiles(StaticFiles):
     async def get_response(self, path, scope):
         response = await super().get_response(path, scope)
         # Revalidate mutable frontend files, including conditional 304 responses.
-        if path in {'', '.', 'catalog.json'} or Path(path).suffix.lower() in {'.html', '.js', '.css'}:
+        if path in {'', '.', 'catalog.json'} or Path(path).suffix.lower() in {'.html', '.js', '.mjs', '.css'}:
             response.headers['Cache-Control'] = 'no-cache'
         return response
 

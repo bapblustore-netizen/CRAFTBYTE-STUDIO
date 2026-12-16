@@ -1,10 +1,14 @@
 // Only the bundled, reviewed renderer is evaluated. Story content is JSON data.
 const fs = require("node:fs");
 const path = require("node:path");
-const { createCanvas, DOMPoint, loadImage } = require("@napi-rs/canvas");
+const { createCanvas, DOMPoint, loadImage, GlobalFonts } = require("@napi-rs/canvas");
 global.DOMPoint = DOMPoint;
 global.window = { location: { search: "" }, addEventListener(){} };
 (async()=>{
+  const { faces } = await import("../dist/story/type.mjs");
+  for (const [family,,data] of faces) {
+    if (!GlobalFonts.register(Buffer.from(data, 'base64'), family)) throw Error('Font ' + family);
+  }
   const input = JSON.parse(fs.readFileSync(0, "utf8"));
   const { ExplainerStage } = await import("../dist/story/engine/stage.js");
   const { drawCard, checkFrame } = await import("../dist/story/cards.mjs");

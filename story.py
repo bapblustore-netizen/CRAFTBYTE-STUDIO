@@ -22,6 +22,8 @@ from deployment_gate import work_slot
 STYLES = json.loads((Path(__file__).parent / 'dist/story/styles.json').read_text())
 KEYS = {s['id'] for s in STYLES}
 MAX = 10*1024*1024
+# Ignore stale cached images after typography changes. Draft IDs stay stable.
+PRINT_DIR = 'print-v2'
 lock = threading.RLock()
 install_lock = threading.Lock()
 status = {'installing':False, 'detail':''}
@@ -134,7 +136,7 @@ def install(server):
 
     def summary(key):
         info=json.loads((folder(key)/'info.json').read_text())
-        return {**info,'rendered':(root/key/'ready'/'photos.zip').is_file(),
+        return {**info,'rendered':(root/key/PRINT_DIR/'photos.zip').is_file(),
                 'url':'https://studio.craftbyte.asia/#story/'+key}
 
     def save(draft):
@@ -176,14 +178,14 @@ def install(server):
     def render(item):
         key=item.id
         dest=folder(key)
-        if (dest/'ready').is_dir():
+        if (dest/PRINT_DIR).is_dir():
             return exported(key)
         if not engine_info()['ready']:
             raise HTTPException(409,'Mở Story Studio để cài bộ xuất ảnh trên VPS.')
         if not lock.acquire(False):
             raise HTTPException(429,'Đang xuất một bộ ảnh. Hãy thử lại sau.')
         try:
-            if (dest/'ready').is_dir():
+            if (dest/PRINT_DIR).is_dir():
                 return exported(key)
             project=load(key)
             with tempfile.TemporaryDirectory(dir=dest) as tmp:
@@ -204,7 +206,7 @@ def install(server):
                         z.write(p,p.name)
                     z.writestr('noi-dung.txt',project['notes'])
                     z.writestr('mo-ta-anh.txt','\n'.join(f"{i}. {c['alt'] or c['heading']}" for i,c in enumerate(project['cards'],1)))
-                stage.rename(dest/'ready')
+                stage.rename(dest/PRINT_DIR)
             return exported(key)
         finally:
             lock.release()
@@ -248,7 +250,7 @@ def install(server):
     def result(key:str,filename:str):
         if not re.fullmatch(r'(?:photos\.zip|(?:0[1-9]|10)\.jpg)',filename):
             raise HTTPException(404)
-        path=folder(key)/'ready'/filename
+        path=folder(key)/PRINT_DIR/filename
         if not path.is_file():
             raise HTTPException(404)
         return FileResponse(path,headers={'Cache-Control':'private, no-store'},filename=filename if filename.endswith('.zip') else None)

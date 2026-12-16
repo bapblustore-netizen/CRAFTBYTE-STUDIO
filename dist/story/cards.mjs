@@ -1,13 +1,14 @@
 // Craftbyte still plates. Units are ExplainerStage pixels; identical scene logic on the VPS and in previews.
-const serif = '"DejaVu Serif",Georgia,serif';
-const sans = '"DejaVu Sans",Arial,sans-serif';
+import { normalizeText } from './type.mjs';
+const serif = 'StorySerif,serif';
+const sans = 'StorySans,sans-serif';
 const paper='#fff4d9',gold='#efc679',base='#071924';
 const tau=Math.PI*2;
 const mix=(a,b,f)=>'rgb('+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-f)+parseInt(b.slice(i,i+2),16)*f)).join(',')+')';
 function wrap(ctx,s,maxWidth,size,family,weight){
   ctx.font=weight+' '+size+'px '+family;
   const lines=[];
-  for(const p of s.trim().split('\n')){
+  for(const p of normalizeText(s).trim().split('\n')){
     let line='';
     for(const word of p.split(/\s+/)){
       const next=line?line+' '+word:word;
@@ -86,7 +87,7 @@ export function drawCard(st,story,i,palette,image){
   const classic=story.style==='illustrated-civilization-story';
   const accent=classic?gold:mix(palette[3],gold,.39),ink=classic?base:mix(base,palette[0],.14);
   const left=74,limit=tall?884:928,bottom=tall?260:82,top=tall?171:89;
-  const text=(s,x,y,size,color=paper,opts={})=>st.drawText(s,x,y,{family:sans,size,color,weight:400,maxWidth:limit,...opts});
+  const text=(s,x,y,size,color=paper,opts={})=>st.drawText(normalizeText(s),x,y,{family:sans,size,color,weight:400,maxWidth:limit,...opts});
   const rule=(x,y,width,color)=>{g.fillStyle=color;g.fillRect(x,y,width,2)};
   if(image){
     const scale=Math.max(w/image.width,h*.85/image.height);

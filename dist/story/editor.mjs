@@ -1,5 +1,6 @@
 import { ExplainerStage } from './engine/stage.js';
-import { drawCard, checkFrame } from './cards.mjs';
+import { loadStoryFonts } from './type.mjs';
+import { drawCard, checkFrame } from './cards.mjs?v=vn2';
 const starter=()=>({
   brand:'Dấu vết văn minh',title:'Câu chuyện mới',style:'illustrated-civilization-story',ratio:'4:5',
   cards:[{label:'Mở đầu',heading:'Bạn thấy gì trong chiếc gương?',text:'',art:'mirror'},
@@ -79,6 +80,7 @@ export async function openEditor(host,key){
     $('pos').textContent='Ảnh '+(idx+1)+' / '+book.cards.length;
     const palette=all.find(o=>o.id===book.style).palette;
     $('palette').replaceChildren(...palette.slice(0,6).map(color=>{const chip=document.createElement('i');chip.style.background=color;return chip}));
+    await loadStoryFonts();
     const img=await bitmap(card.image);
     if(request!==seq)return;
     if(stage.aspect!==book.ratio){stage.aspect=book.ratio;stage._applyDimensions()}
@@ -156,7 +158,7 @@ export async function openEditor(host,key){
   });
   try{
     let state;
-    [all,state]=await Promise.all([get('styles'),get('engine'),library(key)]);
+    [all,state]=await Promise.all([get('styles'),get('engine'),library(key),loadStoryFonts()]);
     $('style').replaceChildren(...all.map(s=>new Option(s.name,s.id)));engine(state);await open(key)
   }catch(e){show(e.message)}
 }

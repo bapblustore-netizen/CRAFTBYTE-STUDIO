@@ -287,7 +287,7 @@ if(!webScope&&(current==='story'||current.startsWith('story/'))){
   const host=document.createElement('section');
   host.className='stories';
   $('#main').replaceChildren(host);
-  const mod=await import('./story/editor.mjs');
+  const mod=await import('./story/editor.mjs?v=vn2');
   if(host.isConnected)await mod.openEditor(host,current.split('/')[1]);
   return;
 }
